@@ -127,7 +127,7 @@
   - name: "Model Heat Loss Per Hour"
     unique_id: model_heat_loss_per_hour
     unit_of_measurement: "kWh"
-    device_class: energy
+    # device_class energy removed 2026-12-04: not allowed with state_class measurement
     state_class: measurement
     icon: mdi:fire
     state: >-
@@ -147,7 +147,7 @@
   - name: "Model Heat Loss Per Day"
     unique_id: model_heat_loss_per_day
     unit_of_measurement: "kWh"
-    device_class: energy
+    # device_class energy removed 2026-12-04: not allowed with state_class measurement
     state_class: measurement
     icon: mdi:fire
     state: >-

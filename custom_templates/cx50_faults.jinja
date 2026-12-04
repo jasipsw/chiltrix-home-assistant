@@ -1,0 +1,19 @@
+{# CX50 fault decoding (added 2026-12-04)
+   Registers C83-C86 hold one bit per active error code, 16 per register:
+   C83 bit n = index n, C84 = index 16+n, C85 = 32+n, C86 = 48+n.
+   Code names follow the CX65 IOM error code list. #}
+{% macro cx50_fault_list() -%}
+{%- set names = ['Undefined error','E1 Compressor discharge high temp protection','E2 Outdoor air temp sensor error','E3 Outer coil pipe temp sensor error','E4 Pipe returned gas sensor error','E5 Indoor refrigerant pipe temp sensor error','E6 Coil high temp protection','E7 Solar water temp sensor error','E8 AC inlet water temp sensor error','E9 AC outlet water temp sensor error','E10 DHW temp sensor error','E11 Indoor ambient sensor error','E12 Water source inlet temp sensor error','E13 Water source outlet temp sensor error','E14 System anti-freeze twice','E15 DHW anti-freeze twice','E16 Discharge probe error','P1 High pressure protection','P2 Low pressure protection','P3 Compressor overheat protection','P4 Over current protection','P5 Indoor unit water flow error','P6 Outdoor water flow error','P7 Missing phase','P8 Wrong phase','P9 Communication error','P10 Water source anti-freeze','P11 Water source flow not enough','F1 Voltage protection','F2 IPM fault','F3 Compressor drive fault','F4 Compressor over current protection','F5 Compressor over current protection 2','F6 IPM overheat','F7 PFC fault','F8 DC bus overvoltage','F9 DC bus undervoltage','F10 AC input over/under voltage','F11 AC input current protection','F12 Temperature sensor fault','F13 DSP and mainboard communication fault','P13 Control board and inverter communication fault','P14 Inlet/outlet water temp difference too big','E17 AC system anti-freeze twice','','','P12 Parameters not initialized','P15 Current limitation error','F14 EC fan 1 fault','F15 EC fan 2 fault','P12 Heat recovery valve error','P17 DHW temp sensor position','P18 DHW mode operation timeout','P19 Heat exchanger temp too low','','','','','','F16 Temperature and humidity sensor error','','P9 HMI communication failure','',''] -%}
+{%- set regs = ['sensor.cx50_c83', 'sensor.cx50_c84', 'sensor.cx50_c85', 'sensor.cx50_c86'] -%}
+{%- set ns = namespace(out=[]) -%}
+{%- for w in range(4) -%}
+  {%- set v = states(regs[w]) | int(0) -%}
+  {%- for b in range(16) -%}
+    {%- if (v // (2 ** b)) % 2 == 1 -%}
+      {%- set i = w * 16 + b -%}
+      {%- set ns.out = ns.out + [names[i] if names[i] else 'Unknown fault (C' ~ (83 + w) ~ ' bit ' ~ b ~ ')'] -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{{- ns.out | to_json -}}
+{%- endmacro %}

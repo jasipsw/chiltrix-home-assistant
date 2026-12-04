@@ -25,8 +25,8 @@
 
 - name: cx50
   type: tcp
-# This need to be the IP address of the MODBUS / TCP device for your isntallation
-  host: 192.168.1.100
+# host comes from secrets.yaml: set cx50_modbus_host to the IP of the Modbus TCP device
+  host: !secret cx50_modbus_host
   port: 502
   delay: 2
   timeout: 5
@@ -882,81 +882,6 @@
       scan_interval: 60
 
 
-    - name: "cx50_c71"
-      unique_id: "cx50_c71"
-      state_class: measurement
-      input_type: holding
-      address: 271
-      slave: 1
-      scan_interval: 60
-
-
-    - name: "cx50_c72"
-      unique_id: "cx50_c72"
-      state_class: measurement
-      input_type: holding
-      address: 272
-      slave: 1
-      scan_interval: 60
-
-
-    - name: "cx50_c73"
-      unique_id: "cx50_c73"
-      state_class: measurement
-      input_type: holding
-      address: 273
-      slave: 1
-      scan_interval: 60
-
-
-    - name: "cx50_c74"
-      unique_id: "cx50_c74"
-      state_class: measurement
-      input_type: holding
-      address: 274
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c75"
-      unique_id: "cx50_c75"
-      state_class: measurement
-      input_type: holding
-      address: 275
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c76"
-      unique_id: "cx50_c76"
-      state_class: measurement
-      input_type: holding
-      address: 276
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c77"
-      unique_id: "cx50_c77"
-      state_class: measurement
-      input_type: holding
-      address: 277
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c78"
-      unique_id: "cx50_c78"
-      state_class: measurement
-      input_type: holding
-      address: 278
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c79"
-      unique_id: "cx50_c79"
-      state_class: measurement
-      input_type: holding
-      address: 279
-      slave: 1
-      scan_interval: 60
-
     - name: "cx50_c80_c"
       unique_id: "cx50_c80_c"
       state_class: measurement
@@ -967,96 +892,40 @@
       precision: 1
       scan_interval: 30
 
-    - name: "cx50_c81_c"
-      unique_id: "cx50_c81_c"
-      state_class: measurement
-      scale: 0.1
-      input_type: holding
-      address: 281
-      slave: 1
-      precision: 1
-      scan_interval: 30
-
-    - name: "cx50_c82_c"
-      unique_id: "cx50_c82_c"
-      state_class: measurement
-      scale: 0.1
-      input_type: holding
-      address: 282
-      slave: 1
-      precision: 1
-      scan_interval: 30
-
-    - name: "cx50_c83"
+    # CX50 fault registers C83-C86 (identified 2026-12-04): one bit per active error code,
+    # decoded into sensor.cx50_active_faults by packages/cx50_faults.yaml. Code names follow the
+    # CX65 IOM error code list.
+    - name: "cx50_c83"   # fault bits: E1-E15 (bit 0 unused)
       unique_id: "cx50_c83"
-      state_class: measurement
+      state_class: measurement   # long-term statistics keep a record of short faults
       input_type: holding
       address: 283
       slave: 1
-      scan_interval: 60
+      scan_interval: 30
 
-    - name: "cx50_c84"
+    - name: "cx50_c84"   # fault bits: E16, P1-P11, F1-F4
       unique_id: "cx50_c84"
-      state_class: measurement
-      input_type: holding
-      address: 284
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c84_fault_code"
-      unique_id: "cx50_c84_fault_code"
-      state_class: measurement
+      state_class: measurement   # long-term statistics keep a record of short faults
       input_type: holding
       address: 284
       slave: 1
       scan_interval: 30
 
-    - name: "cx50_c85"
+    - name: "cx50_c85"   # fault bits: F5-F13, P13, P14, E17, P12, P15
       unique_id: "cx50_c85"
-      state_class: measurement
+      state_class: measurement   # long-term statistics keep a record of short faults
       input_type: holding
       address: 285
       slave: 1
-      scan_interval: 60
+      scan_interval: 30
 
-    - name: "cx50_c86"
+    - name: "cx50_c86"   # fault bits: F14, F15, P12, P17-P19, F16, P9
       unique_id: "cx50_c86"
-      state_class: measurement
+      state_class: measurement   # long-term statistics keep a record of short faults
       input_type: holding
       address: 286
       slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c87"
-      unique_id: "cx50_c87"
-      state_class: measurement
-      input_type: holding
-      address: 287
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c88"
-      unique_id: "cx50_c88"
-      state_class: measurement
-      input_type: holding
-      address: 288
-      slave: 1
-      scan_interval: 60
-
-    - name: "cx50_c89"
-      unique_id: "cx50_c89"
-      state_class: measurement
-      input_type: holding
-      address: 289
-      slave: 1
-      scan_interval: 60
-
-  # ============================================================================
-  # CONTROL SWITCHES (Coils)
-  # ============================================================================
-  # ============================================================================
-  # NUMBER CONTROLS (Writable Parameters)
-  # ============================================================================
+      scan_interval: 30
 
 # ----------------------------------------------------------------------------
 # READ-ONLY REGISTER SCAN (P-parameter discovery) -- added 2026-11-15
@@ -1190,7 +1059,7 @@
   
 - name: "Zone Override"
   type: tcp
-  host: 192.168.1.100 # Your Waveshare IP address
+  host: !secret zone_override_modbus_host # IP of the Waveshare relay board, in secrets.yaml
   port: 502 # Standard Modbus TCP port
 
   # --- WRITABLE & READABLE: 8 Relay Output Channels (Coils) ---
@@ -1256,7 +1125,7 @@
 
 - name: "Zone Cut-Off"
   type: tcp
-  host: 192.168.1.100 # Your Waveshare IP address
+  host: !secret zone_cutoff_modbus_host # IP of the Waveshare relay board, in secrets.yaml
   port: 502 # Standard Modbus TCP port
 
   # --- WRITABLE & READABLE: 8 Relay Output Channels (Coils) ---
@@ -1311,7 +1180,7 @@
 
 # --- READ-ONLY: Firmware Version ---
   sensors:
-    - name: "Firmware Version"
+    - name: "Zone Cut-Off Firmware Version" # renamed 2026-12-04: duplicate name kept it from loading
       unique_id: zone_cutoff_firmware_version
       slave: 1
       address: 32768 # 0x8000

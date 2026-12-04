@@ -1,0 +1,72 @@
+# CX50 fault decoding and alert (added 2026-12-04)
+# Registers C83-C86 (modbus.yaml) hold one bit per active CX50 error code.
+# The decoding table is the macro in custom_templates/cx50_faults.jinja; code names
+# follow the CX65 IOM error code list. Faults can be brief and clear on their own,
+# so the alert reports each new code as it appears.
+
+template:
+  - sensor:
+      - name: "CX50 Active Faults"
+        unique_id: cx50_active_faults
+        icon: mdi:alert-circle-outline
+        state_class: measurement
+        availability: >
+          {{ ['sensor.cx50_c83', 'sensor.cx50_c84', 'sensor.cx50_c85', 'sensor.cx50_c86']
+             | map('states') | select('is_number') | list | count == 4 }}
+        state: >
+          {% from 'cx50_faults.jinja' import cx50_fault_list %}
+          {{ cx50_fault_list() | from_json | count }}
+        attributes:
+          faults: >
+            {% from 'cx50_faults.jinja' import cx50_fault_list %}
+            {{ cx50_fault_list() | from_json }}
+          summary: >
+            {% from 'cx50_faults.jinja' import cx50_fault_list %}
+            {% set f = cx50_fault_list() | from_json %}
+            {{ f | join(', ') if f else 'No faults' }}
+
+      # Short codes only (e.g. "E10, F14"), blank when there is no fault: the heat pump
+      # flow card shows its error label whenever this state is non-empty.
+      - name: "CX50 Fault Codes"
+        unique_id: cx50_fault_codes
+        icon: mdi:alert-circle-outline
+        availability: "{{ has_value('sensor.cx50_active_faults') }}"
+        state: >
+          {{ (state_attr('sensor.cx50_active_faults', 'faults') or [])
+             | map('regex_replace', ' .*$', '') | join(', ') }}
+
+automation:
+  - id: cx50_fault_alert
+    alias: "CX50: fault alert"
+    description: "Phone alert and logbook entry when the CX50 reports a new fault code. (added 2026-12-04)"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.cx50_active_faults
+        attribute: faults
+    conditions:
+      - "{{ trigger.from_state is not none and trigger.to_state is not none and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - variables:
+          before: "{{ trigger.from_state.attributes.get('faults') or [] }}"
+          after: "{{ trigger.to_state.attributes.get('faults') or [] }}"
+          added: "{{ after | reject('in', before) | list }}"
+          cleared: "{{ before | reject('in', after) | list }}"
+      - if: "{{ added | count > 0 }}"
+        then:
+          - action: notify.notify
+            data:
+              title: "Heat pump fault"
+              message: "CX50 reports: {{ added | join(', ') }}"
+          - action: logbook.log
+            data:
+              name: "CX50"
+              entity_id: sensor.cx50_active_faults
+              message: "Fault set: {{ added | join(', ') }}"
+      - if: "{{ cleared | count > 0 }}"
+        then:
+          - action: logbook.log
+            data:
+              name: "CX50"
+              entity_id: sensor.cx50_active_faults
+              message: "Fault cleared: {{ cleared | join(', ') }}"
