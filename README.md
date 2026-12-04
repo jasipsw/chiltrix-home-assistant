@@ -1,8 +1,8 @@
 # Chiltrix CX50-2 Home Assistant Integration & Optimization Suite
 
-A community-built Home Assistant configuration for monitoring, analyzing, and optimizing **Chiltrix air-to-water heat pumps** (specifically the **CX50-2**) over **Modbus TCP**, alongside real-time thermal energy, COP, defrost tracking, and hydronic energy-balance dashboards.
+My Home Assistant configuration for monitoring, analyzing, and optimizing **Chiltrix air-to-water heat pumps** (specifically the **CX50-2**) over **Modbus TCP**, alongside real-time thermal energy, COP, defrost tracking, and hydronic energy-balance dashboards.
 
-> **Goal:** Provide a clean, reproducible reference implementation for Home Assistant users—and encourage the **Chiltrix engineering team** to offer official Home Assistant support and documented Modbus register specifications.
+> **Goal:** Provide a clean, reproducible reference implementation for Home Assistant users to use as a starting point for their own implementations—and encourage the Home Assistant support and documented Modbus register specifications.
 
 ## Repository Contents
 - `modbus.yaml` — Core Modbus TCP sensor & register polling (supply/return temps, outdoor ambient, compressor Hz, water flow, pump duty, operating mode, and fault codes).
