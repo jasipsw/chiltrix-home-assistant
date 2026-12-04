@@ -1,0 +1,208 @@
+# ==============================================================================
+# ERV (Zehnder ComfoAir Q600) - 5-TIER FEEDBACK & ACH CONTROL
+# ------------------------------------------------------------------------------
+# Tiers:
+#   0 (Normal)  ~0.08 ACH  Resting baseline when air is clean & within RH band
+#   1 (Level 1) ~0.19 ACH  Gentle correction: CO2/VOC rising, post-cooking, or
+#                          subtle outdoor humidity assist (weather-capped)
+#   2 (Level 2) ~0.24 ACH  Active correction: Level 1 didn't stop rise, active
+#                          cooking, or high indoor humidity (when safe for HVAC)
+#   3 (Level 3) ~0.39 ACH  High purge: Master bath shower or high CO2/VOC/PM
+#   4 (Boost)   ~0.42 ACH  Max purge: Extreme spike (CO2 >= 1200, VOC >= 450,
+#                          PM2.5 >= 35) OR dry evening free-cooling flush
+# ==============================================================================
+
+- binary_sensor:
+    - name: "ERV Shower Detected"
+      unique_id: erv_shower_detected
+      icon: mdi:shower-head
+      delay_on:
+        minutes: 2
+      delay_off:
+        minutes: 5
+      state: >
+        {% set b = states('sensor.master_bath_humidity') | float(none) %}
+        {% set r = states('sensor.master_bedroom_humidity') | float(none) %}
+        {% if b is none or r is none %}{{ false }}
+        {% elif this.state == 'on' %}{{ b - r > 5 }}
+        {% else %}{{ b - r >= 10 }}{% endif %}
+      attributes:
+        bath_minus_bedroom: >
+          {{ (states('sensor.master_bath_humidity') | float(0) - states('sensor.master_bedroom_humidity') | float(0)) | round(1) }}
+
+    - name: "ERV Cooking"
+      unique_id: erv_cooking
+      icon: mdi:stove
+      delay_off:
+        minutes: 30
+      state: "{{ is_state('binary_sensor.cooking_active', 'on') }}"
+
+    - name: "ERV VOC High"
+      unique_id: erv_voc_high
+      icon: mdi:chemical-weapon
+      delay_on:
+        minutes: 10
+      delay_off:
+        minutes: 10
+      state: >
+        {% set v = states('sensor.airgradiant_voc_index') | float(0) %}
+        {{ v > 180 if this.state == 'on' else v >= 250 }}
+
+    - name: "ERV Particles High"
+      unique_id: erv_particles_high
+      icon: mdi:blur
+      delay_on:
+        minutes: 5
+      delay_off:
+        minutes: 10
+      state: >
+        {% set p = states('sensor.airgradiant_pm2_5') | float(0) %}
+        {{ p > 12 if this.state == 'on' else p >= 25 }}
+
+    - name: "ERV CO2 High"
+      unique_id: erv_co2_high
+      icon: mdi:molecule-co2
+      delay_on:
+        minutes: 5
+      delay_off:
+        minutes: 10
+      state: >
+        {% set c = states('sensor.airgradiant_carbon_dioxide') | float(0) %}
+        {{ c > 680 if this.state == 'on' else c >= 740 }}
+
+    - name: "ERV House Too Humid"
+      unique_id: erv_house_too_humid
+      icon: mdi:water-percent-alert
+      delay_on:
+        minutes: 15
+      delay_off:
+        minutes: 15
+      state: >
+        {% macro dp(tf, rh) %}{% set t = (tf - 32) / 1.8 %}{% set g = log([rh, 1] | max / 100) + 17.62 * t / (243.12 + t) %}{{ 243.12 * g / (17.62 - g) * 1.8 + 32 }}{% endmacro %}
+        {% set ti = states('sensor.comfoairq_inside_temperature') | float(none) %}
+        {% set hi = states('sensor.comfoairq_inside_humidity') | float(none) %}
+        {% set to = states('sensor.comfoairq_outside_temperature') | float(none) %}
+        {% set ho = states('sensor.comfoairq_outside_humidity') | float(none) %}
+        {% if none in [ti, hi, to, ho] %}{{ false }}{% else %}
+          {% set limit = 50 if this.state == 'on' else 53 %}
+          {{ hi >= limit and (dp(to, ho) | float) < (dp(ti, hi) | float) - 3 }}
+        {% endif %}
+
+    - name: "ERV House Too Dry"
+      unique_id: erv_house_too_dry
+      icon: mdi:water-minus
+      delay_on:
+        minutes: 15
+      delay_off:
+        minutes: 15
+      state: >
+        {% macro dp(tf, rh) %}{% set t = (tf - 32) / 1.8 %}{% set g = log([rh, 1] | max / 100) + 17.62 * t / (243.12 + t) %}{{ 243.12 * g / (17.62 - g) * 1.8 + 32 }}{% endmacro %}
+        {% set ti = states('sensor.comfoairq_inside_temperature') | float(none) %}
+        {% set hi = states('sensor.comfoairq_inside_humidity') | float(none) %}
+        {% set to = states('sensor.comfoairq_outside_temperature') | float(none) %}
+        {% set ho = states('sensor.comfoairq_outside_humidity') | float(none) %}
+        {% if none in [ti, hi, to, ho] %}{{ false }}{% else %}
+          {% set limit = 40 if this.state == 'on' else 37 %}
+          {{ hi <= limit and (dp(to, ho) | float) > (dp(ti, hi) | float) + 3 }}
+        {% endif %}
+
+    - name: "ERV Free Cooling Active"
+      unique_id: erv_free_cooling_active
+      icon: mdi:snowflake-thermometer
+      delay_on:
+        minutes: 5
+      delay_off:
+        minutes: 5
+      state: >
+        {% macro dp(tf, rh) %}{% set t = (tf - 32) / 1.8 %}{% set g = log([rh, 1] | max / 100) + 17.62 * t / (243.12 + t) %}{{ 243.12 * g / (17.62 - g) * 1.8 + 32 }}{% endmacro %}
+        {% set ti = states('sensor.comfoairq_inside_temperature') | float(none) %}
+        {% set hi = states('sensor.comfoairq_inside_humidity') | float(none) %}
+        {% set to = states('sensor.comfoairq_outside_temperature') | float(none) %}
+        {% set ho = states('sensor.comfoairq_outside_humidity') | float(none) %}
+        {% set non_heating_season = now().month in [5, 6, 7, 8, 9, 10] %}
+        {% if not non_heating_season or none in [ti, hi, to, ho] %}{{ false }}{% else %}
+          {% set dp_in = dp(ti, hi) | float %}
+          {% set dp_out = dp(to, ho) | float %}
+          {% set on_now = this.state == 'on' %}
+          {% set warm_inside = ti >= (71.0 if on_now else 72.5) %}
+          {% set cooler_outside = to >= 55.0 and (ti - to) >= (1.5 if on_now else 3.0) %}
+          {% set dry_outside = dp_out <= (60.0 if on_now else 58.0) and dp_out <= (dp_in + (1.0 if on_now else 0.0)) %}
+          {{ warm_inside and cooler_outside and dry_outside }}
+        {% endif %}
+
+- sensor:
+    - name: "ERV Wanted Level"
+      unique_id: erv_wanted_level
+      icon: mdi:fan-auto
+      state: >
+        {% set cur = this.state | int(0) %}
+        {% set shower = is_state('binary_sensor.erv_shower_detected', 'on') %}
+        {% set shower_min = ((now() - states.binary_sensor.erv_shower_detected.last_changed).total_seconds() / 60) if shower else 0 %}
+        {% set cooking = is_state('binary_sensor.erv_cooking', 'on') %}
+        {% set cooking_now = is_state('binary_sensor.cooking_active', 'on') %}
+        {% set free_cool = is_state('binary_sensor.erv_free_cooling_active', 'on') %}
+
+        {% set ag = has_value('sensor.airgradiant_carbon_dioxide') %}
+        {% set co2 = states('sensor.airgradiant_carbon_dioxide') | float(0) if ag else 0 %}
+        {% set co2_rate = states('sensor.kitchen_airgradiant_erv_co2_rate_of_change') | float(0) if ag else 0 %}
+        {% set voc = states('sensor.airgradiant_voc_index') | float(0) if ag else 0 %}
+        {% set pm = states('sensor.airgradiant_pm2_5') | float(0) if ag else 0 %}
+
+        {# Weather thermal delta guardrail (°F difference between indoor & outdoor air) #}
+        {% set ti = states('sensor.comfoairq_inside_temperature') | float(70) %}
+        {% set to = states('sensor.comfoairq_outside_temperature') | float(70) %}
+        {% set extreme_weather = ((ti - to) | abs) >= 28 %}
+
+        {# 1. Contaminant feedback tier (0..4) calibrated to 30-day house history #}
+        {% set ns = namespace(iaq=0) %}
+        {% if ag %}
+          {% if co2 >= 1200 or voc >= 450 or pm >= 35 %}
+            {% set ns.iaq = 4 %}
+          {% elif co2 >= 950 or voc >= 320 or pm >= 25 or (cur >= 2 and co2 >= 820 and co2_rate > 0.3) %}
+            {% set ns.iaq = 3 %}
+          {% elif co2 >= 740 or voc >= 220 or pm >= 15 or (cur >= 1 and co2 >= 680 and co2_rate > 0.3) or (cur >= 2 and (co2 > 680 or voc > 180 or pm > 12)) %}
+            {% set ns.iaq = 2 %}
+          {% elif co2 >= 620 or (co2 >= 560 and co2_rate >= 1.0) or voc >= 140 or pm >= 8 or (cur >= 1 and (co2 > 580 or voc > 120)) %}
+            {% set ns.iaq = 1 %}
+          {% endif %}
+        {% endif %}
+
+        {# 2. Activity tier (cooking: Level 2 while active, Level 1 during 30m tail) #}
+        {% set act = 2 if cooking_now else (1 if cooking else 0) %}
+
+        {# 3. Humidity tier: acute shower (uncapped) vs subtle RH balancing (weather-capped) #}
+        {% set acute_hum = 3 if (shower and shower_min < 90) else (2 if shower else 0) %}
+        {% set subtle_raw = 2 if (is_state('binary_sensor.erv_house_too_humid', 'on') and states('sensor.comfoairq_inside_humidity') | float(0) >= 58)
+                            else (1 if (is_state('binary_sensor.erv_house_too_humid', 'on') or is_state('binary_sensor.erv_house_too_dry', 'on')) else 0) %}
+        {% set subtle_hum = 0 if extreme_weather else subtle_raw %}
+
+        {# 4. Summer evening free-cooling flush (Boost = 4 when dry & cooler outside) #}
+        {% set cool_tier = 4 if free_cool else 0 %}
+
+        {{ [ns.iaq, act, acute_hum, subtle_hum, cool_tier] | max }}
+      attributes:
+        reason: >
+          {% set r = [] %}
+          {% set ag = has_value('sensor.airgradiant_carbon_dioxide') %}
+          {% set co2 = states('sensor.airgradiant_carbon_dioxide') | float(0) if ag else 0 %}
+          {% set co2_rate = states('sensor.kitchen_airgradiant_erv_co2_rate_of_change') | float(0) if ag else 0 %}
+          {% set voc = states('sensor.airgradiant_voc_index') | float(0) if ag else 0 %}
+          {% set pm = states('sensor.airgradiant_pm2_5') | float(0) if ag else 0 %}
+          {% if is_state('binary_sensor.erv_free_cooling_active', 'on') %}{% set r = r + ['evening free cooling'] %}{% endif %}
+          {% if is_state('binary_sensor.erv_shower_detected', 'on') %}{% set r = r + ['master bath shower'] %}{% endif %}
+          {% if is_state('binary_sensor.erv_cooking', 'on') %}{% set r = r + ['cooking active' if is_state('binary_sensor.cooking_active', 'on') else 'post-cooking purge'] %}{% endif %}
+          {% if ag and (co2 >= 620 or (co2 >= 560 and co2_rate >= 1.0)) %}{% set r = r + ['CO2 ' ~ (co2 | int) ~ ' ppm (' ~ ('+' if co2_rate >= 0 else '') ~ (co2_rate | round(1)) ~ '/m)'] %}{% endif %}
+          {% if ag and voc >= 140 %}{% set r = r + ['VOC index ' ~ (voc | int)] %}{% endif %}
+          {% if ag and pm >= 8 %}{% set r = r + ['PM2.5 ' ~ pm ~ ' µg/m³'] %}{% endif %}
+          {% if is_state('binary_sensor.erv_house_too_humid', 'on') %}{% set r = r + ['humid indoors, drier outdoors'] %}{% endif %}
+          {% if is_state('binary_sensor.erv_house_too_dry', 'on') %}{% set r = r + ['dry indoors, more humid outdoors'] %}{% endif %}
+          {{ (r | join(', ') if r else 'air within healthy bounds (Normal)') ~ ('' if ag else ' (AirGradient offline)') }}
+        target_ach: >
+          {% set lvl = this.state | int(0) %}
+          {% set flows = {0: 110, 1: 263, 2: 345, 3: 550, 4: 600} %}
+          {% set vol = states('input_number.erv_conditioned_volume') | float(1416) %}
+          {{ ((flows.get(lvl, 110)) / vol) | round(2) }}
+        target_air_change_time: >
+          {% set ach = state_attr('sensor.erv_wanted_level', 'target_ach') | float(0.08) %}
+          {% set mins = (60 / ach) | round(0) | int %}
+          {{ (mins // 60) ~ 'h ' ~ (mins % 60) ~ 'm' }}
