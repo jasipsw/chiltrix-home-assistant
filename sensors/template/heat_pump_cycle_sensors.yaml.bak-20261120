@@ -1,0 +1,377 @@
+# Heat Pump Cycle Tracking Sensors
+# These sensors track the current cycle duration and provide cycle statistics
+
+# ------------------------------------------------------------------------
+# Heat Pump Current Cycle Duration (Seconds)
+# Regular template sensor - auto-updates, no triggers needed
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Current Cycle Duration"
+    unique_id: heat_pump_current_cycle_duration
+    unit_of_measurement: "s"
+    device_class: duration
+    state_class: measurement
+    icon: mdi:timer
+    state: >
+      {% set is_running = is_state('binary_sensor.heat_pump_running', 'on') %}
+
+      {% if not is_running %}
+        {# Heat pump is OFF, so current cycle duration is 0 #}
+        0
+      {% else %}
+        {# Heat pump is ON, calculate duration since it turned on #}
+        {% set last_changed = states.binary_sensor.heat_pump_running.last_changed %}
+        {% if last_changed %}
+          {% set duration_seconds = (now() - last_changed).total_seconds() %}
+          {{ duration_seconds | round(0) }}
+        {% else %}
+          0
+        {% endif %}
+      {% endif %}
+
+# ------------------------------------------------------------------------
+# Heat Pump Current Cycle Duration (Minutes)
+# Same as above but in minutes for easier reading
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Current Cycle Duration Minutes"
+    unique_id: heat_pump_current_cycle_duration_minutes
+    unit_of_measurement: "min"
+    device_class: duration
+    state_class: measurement
+    icon: mdi:chart-line
+    state: >
+      {% set duration_s = states('sensor.heat_pump_current_cycle_duration') | float(0) %}
+      {{ (duration_s / 60) | round(2) }}
+
+# ------------------------------------------------------------------------
+# Heat Pump Last Cycle Duration (Seconds) and Last Cycle COP
+# Taken from the most recent completed session in sensor.heat_pump_session_log
+# (heat_pump_session_log.yaml), so defrost dropouts don't split a cycle and
+# the COP is the true session COP (heat kWh / electric kWh), not a snapshot
+# of the instantaneous COP at shutdown.
+# ------------------------------------------------------------------------
+- trigger:
+  - platform: state
+    entity_id: sensor.heat_pump_session_log
+    attribute: sessions
+  sensor:
+  - name: "Heat Pump Last Cycle Duration"
+    unique_id: heat_pump_last_cycle_duration
+    unit_of_measurement: "s"
+    device_class: duration
+    state_class: measurement
+    icon: mdi:history
+    state: >
+      {% set s = state_attr('sensor.heat_pump_session_log', 'sessions') or [] %}
+      {% if s %}
+        {{ s[0].seconds }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+
+  - name: "Heat Pump Last Cycle COP"
+    unique_id: heat_pump_last_cycle_cop
+    state_class: measurement
+    icon: mdi:gauge
+    state: >
+      {% set s = state_attr('sensor.heat_pump_session_log', 'sessions') or [] %}
+      {% if s and s[0].cop is not none %}
+        {{ s[0].cop }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 'unknown' }}
+      {% endif %}
+
+# ------------------------------------------------------------------------
+# Heat Pump Current Cycle Remaining (Placeholder)
+# This would require knowing the target cycle duration
+# For now, return unavailable as we don't have that information
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Current Cycle Remaining"
+    unique_id: heat_pump_current_cycle_remaining
+    unit_of_measurement: "s"
+    device_class: duration
+    state_class: measurement
+    icon: mdi:timer-sand
+    state: >
+      {# This would require knowing target cycle duration #}
+      {# For now, return a sensible default based on minimum runtime target #}
+      {% set is_running = is_state('binary_sensor.heat_pump_running', 'on') %}
+      {% set current_duration = states('sensor.heat_pump_current_cycle_duration') | float(0) %}
+      {% set min_runtime_minutes = states('input_number.minimum_runtime_target') | float(10) %}
+      {% set min_runtime_seconds = min_runtime_minutes * 60 %}
+
+      {% if not is_running %}
+        0
+      {% elif current_duration < min_runtime_seconds %}
+        {{ (min_runtime_seconds - current_duration) | round(0) }}
+      {% else %}
+        0
+      {% endif %}
+
+# ------------------------------------------------------------------------
+# Heat Pump Standby Power
+# Shows the electrical power consumed when heat pump is in standby (off)
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Standby Power"
+    unique_id: heat_pump_standby_power
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    icon: mdi:power-plug-off
+    state: >
+      {% set is_running = is_state('binary_sensor.heat_pump_running', 'on') %}
+      {% set power = states('sensor.heat_pump_electrical_power_input') | float(0) %}
+
+      {% if not is_running and power < 500 %}
+        {# Heat pump is off, show current standby power #}
+        {{ power | round(1) }}
+      {% elif not is_running %}
+        {# Heat pump is off but power reading seems high #}
+        {{ power | round(1) }}
+      {% else %}
+        {# Heat pump is running, preserve last standby value #}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+
+# ------------------------------------------------------------------------
+# Heat Pump Last Standby Power
+# Captures standby power consumption right before heat pump starts
+# ------------------------------------------------------------------------
+- trigger:
+  - platform: state
+    entity_id: binary_sensor.heat_pump_running
+    from: "off"
+    to: "on"
+  sensor:
+  - name: "Heat Pump Last Standby Power"
+    unique_id: heat_pump_last_standby_power
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    icon: mdi:power-standby
+    state: >
+      {% set standby_power = states('sensor.heat_pump_standby_power') | float(0) %}
+
+      {# Capture the standby power from just before startup #}
+      {% if standby_power > 0 and standby_power < 500 %}
+        {{ standby_power | round(1) }}
+      {% else %}
+        {# If we can't get valid standby power, preserve previous value #}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+
+# ------------------------------------------------------------------------
+# Heat Pump Hourly COP
+# Calculates COP from hourly utility meters (thermal output / electrical input)
+# Updates continuously throughout the hour as meters accumulate
+# Use 'last' grouping in charts to get end-of-hour COP values
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Hourly COP"
+    unique_id: heat_pump_hourly_cop
+    state_class: measurement
+    icon: mdi:gauge
+    state: >
+      {% set output = states('sensor.hp_thermal_energy_output_hourly') | float(0) %}
+      {% set input = states('sensor.hp_electrical_energy_hourly') | float(0) %}
+
+      {% if input > 0.01 %}
+        {{ (output / input) | round(2) }}
+      {% else %}
+        {# No input yet this hour, preserve previous value or return 0 #}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+    attributes:
+      thermal_output_kwh: >
+        {{ states('sensor.hp_thermal_energy_output_hourly') | float(0) | round(3) }}
+      electrical_input_kwh: >
+        {{ states('sensor.hp_electrical_energy_hourly') | float(0) | round(3) }}
+
+# ------------------------------------------------------------------------
+# Heat Pump Daily COP
+# Calculates COP from daily utility meters
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Daily COP"
+    unique_id: heat_pump_daily_cop
+    state_class: measurement
+    icon: mdi:calendar-today
+    state: >
+      {% set output = states('sensor.hp_thermal_energy_output_daily') | float(0) %}
+      {% set input = states('sensor.hp_electrical_energy_daily') | float(0) %}
+
+      {% if input > 0.01 %}
+        {{ (output / input) | round(2) }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+    attributes:
+      thermal_output_kwh: >
+        {{ states('sensor.hp_thermal_energy_output_daily') | float(0) | round(3) }}
+      electrical_input_kwh: >
+        {{ states('sensor.hp_electrical_energy_daily') | float(0) | round(3) }}
+
+# ------------------------------------------------------------------------
+# Heat Pump Monthly COP
+# Calculates COP from monthly utility meters
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Heat Pump Monthly COP"
+    unique_id: heat_pump_monthly_cop
+    state_class: measurement
+    icon: mdi:calendar-month
+    state: >
+      {% set output = states('sensor.hp_thermal_energy_output_monthly') | float(0) %}
+      {% set input = states('sensor.hp_electrical_energy_monthly') | float(0) %}
+
+      {% if input > 0.01 %}
+        {{ (output / input) | round(2) }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+    attributes:
+      thermal_output_kwh: >
+        {{ states('sensor.hp_thermal_energy_output_monthly') | float(0) | round(3) }}
+      electrical_input_kwh: >
+        {{ states('sensor.hp_electrical_energy_monthly') | float(0) | round(3) }}
+
+# ------------------------------------------------------------------------
+# Distribution Efficiency Sensors
+# Compares HVAC energy delivered to house vs HP thermal output
+# Efficiency = HVAC Delivered / HP Output * 100%
+# Difference represents buffer tank losses, piping losses, DHW diversion
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "Distribution Efficiency Hourly"
+    unique_id: distribution_efficiency_hourly
+    unit_of_measurement: "%"
+    state_class: measurement
+    icon: mdi:percent
+    state: >
+      {% set hvac = states('sensor.hvac_thermal_energy_used_hourly') | float(0) %}
+      {% set hp = states('sensor.hp_thermal_energy_output_hourly') | float(0) %}
+
+      {% if hp > 0.01 %}
+        {{ ((hvac / hp) * 100) | round(1) }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+    attributes:
+      hvac_delivered_kwh: >
+        {{ states('sensor.hvac_thermal_energy_used_hourly') | float(0) | round(3) }}
+      hp_output_kwh: >
+        {{ states('sensor.hp_thermal_energy_output_hourly') | float(0) | round(3) }}
+
+- sensor:
+  - name: "Distribution Efficiency Daily"
+    unique_id: distribution_efficiency_daily
+    unit_of_measurement: "%"
+    state_class: measurement
+    icon: mdi:percent
+    state: >
+      {% set hvac = states('sensor.hvac_thermal_energy_used_daily') | float(0) %}
+      {% set hp = states('sensor.hp_thermal_energy_output_daily') | float(0) %}
+
+      {% if hp > 0.01 %}
+        {{ ((hvac / hp) * 100) | round(1) }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+    attributes:
+      hvac_delivered_kwh: >
+        {{ states('sensor.hvac_thermal_energy_used_daily') | float(0) | round(3) }}
+      hp_output_kwh: >
+        {{ states('sensor.hp_thermal_energy_output_daily') | float(0) | round(3) }}
+
+- sensor:
+  - name: "Distribution Efficiency Monthly"
+    unique_id: distribution_efficiency_monthly
+    unit_of_measurement: "%"
+    state_class: measurement
+    icon: mdi:percent
+    state: >
+      {% set hvac = states('sensor.hvac_thermal_energy_used_monthly') | float(0) %}
+      {% set hp = states('sensor.hp_thermal_energy_output_monthly') | float(0) %}
+
+      {% if hp > 0.01 %}
+        {{ ((hvac / hp) * 100) | round(1) }}
+      {% else %}
+        {{ this.state if this.state not in ['unknown', 'unavailable', 'none'] else 0 }}
+      {% endif %}
+    attributes:
+      hvac_delivered_kwh: >
+        {{ states('sensor.hvac_thermal_energy_used_monthly') | float(0) | round(3) }}
+      hp_output_kwh: >
+        {{ states('sensor.hp_thermal_energy_output_monthly') | float(0) | round(3) }}
+
+# ------------------------------------------------------------------------
+# System Loss Sensors
+# Tracks energy lost between HP output and HVAC delivery
+# Loss = HP Output - HVAC Delivered
+# Includes: buffer tank losses, piping losses, DHW diversion
+# ------------------------------------------------------------------------
+- sensor:
+  - name: "System Thermal Loss Hourly"
+    unique_id: system_thermal_loss_hourly
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total
+    icon: mdi:thermometer-minus
+    state: >
+      {% set hvac = states('sensor.hvac_thermal_energy_used_hourly') | float(0) %}
+      {% set hp = states('sensor.hp_thermal_energy_output_hourly') | float(0) %}
+      {{ (hp - hvac) | round(3) }}
+    attributes:
+      loss_percentage: >
+        {% set hvac = states('sensor.hvac_thermal_energy_used_hourly') | float(0) %}
+        {% set hp = states('sensor.hp_thermal_energy_output_hourly') | float(0) %}
+        {% if hp > 0.01 %}
+          {{ (((hp - hvac) / hp) * 100) | round(1) }}
+        {% else %}
+          0
+        {% endif %}
+
+- sensor:
+  - name: "System Thermal Loss Daily"
+    unique_id: system_thermal_loss_daily
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total
+    icon: mdi:thermometer-minus
+    state: >
+      {% set hvac = states('sensor.hvac_thermal_energy_used_daily') | float(0) %}
+      {% set hp = states('sensor.hp_thermal_energy_output_daily') | float(0) %}
+      {{ (hp - hvac) | round(3) }}
+    attributes:
+      loss_percentage: >
+        {% set hvac = states('sensor.hvac_thermal_energy_used_daily') | float(0) %}
+        {% set hp = states('sensor.hp_thermal_energy_output_daily') | float(0) %}
+        {% if hp > 0.01 %}
+          {{ (((hp - hvac) / hp) * 100) | round(1) }}
+        {% else %}
+          0
+        {% endif %}
+
+- sensor:
+  - name: "System Thermal Loss Monthly"
+    unique_id: system_thermal_loss_monthly
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total
+    icon: mdi:thermometer-minus
+    state: >
+      {% set hvac = states('sensor.hvac_thermal_energy_used_monthly') | float(0) %}
+      {% set hp = states('sensor.hp_thermal_energy_output_monthly') | float(0) %}
+      {{ (hp - hvac) | round(3) }}
+    attributes:
+      loss_percentage: >
+        {% set hvac = states('sensor.hvac_thermal_energy_used_monthly') | float(0) %}
+        {% set hp = states('sensor.hp_thermal_energy_output_monthly') | float(0) %}
+        {% if hp > 0.01 %}
+          {{ (((hp - hvac) / hp) * 100) | round(1) }}
+        {% else %}
+          0
+        {% endif %}

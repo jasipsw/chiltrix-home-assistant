@@ -1,0 +1,113 @@
+# ==============================================================================
+# HEAT PUMP ENERGY SPLIT: HEATING vs DOMESTIC HOT WATER  (added 2026-11-27)
+# ------------------------------------------------------------------------------
+# The CX50 heats either the buffer (floors) or the DHW preheat tank, chosen by the
+# G2 diverting valve (sensor.cx50_c30: 1 = DHW, 0 = buffer; holding reg 230, read
+# every 15 s). Each increment of the heat pump's energy counter
+# (sensor.cx50_heat_pump_consumption, Leviton) is credited to DHW when the valve
+# was on DHW for the whole interval, half when it switched during the interval.
+# Hourly statistics under-count DHW (short, high-power runs), so this counts it
+# directly from now on.
+#
+#   sensor.heat_pump_dhw_electricity      - heat pump kWh spent on hot water
+#   sensor.heat_pump_heating_electricity  - heat pump kWh for heating + V18
+#                                           (sensor.backup_water_heater_consumption)
+#   sensor.heat_pump_heating_output       - heat pump thermal kWh delivered while on heating
+#   sensor.heat_pump_dhw_output           - heat pump thermal kWh delivered while on DHW
+#     (both split from sensor.heat_pump_output_power_interval_kwh, which comes from the
+#      heat pump's own flow and inlet/outlet temperatures; added 2026-11-28)
+# Used by the heating advisor's COP curve (heating-only electricity).
+# ==============================================================================
+
+template:
+  - triggers:
+      - trigger: state
+        entity_id: sensor.cx50_heat_pump_consumption
+        not_to: ["unknown", "unavailable"]
+    sensor:
+      - name: "Heat Pump DHW Electricity"
+        unique_id: hp_split_dhw_electricity_kwh
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:water-boiler
+        state: >
+          {% set prev = this.state | float(0) if this.state not in ['unknown', 'unavailable', None] else 0 %}
+          {% set a = trigger.from_state.state | float(none) if trigger.from_state else none %}
+          {% set b = trigger.to_state.state | float(none) %}
+          {% set d = (b - a) if (a is not none and b is not none and b >= a and (b - a) < 2) else 0 %}
+          {% set now_dhw = states('sensor.cx50_c30') | int(0) == 1 %}
+          {% set was_dhw = this.attributes.get('valve_dhw', false) %}
+          {% set v = states.sensor.cx50_c30 %}
+          {% set switched = v is not none and trigger.from_state is not none
+                            and v.last_changed > trigger.from_state.last_changed %}
+          {% set f = 1 if (now_dhw and was_dhw and not switched)
+                     else (0.5 if (now_dhw or was_dhw or switched) else 0) %}
+          {{ (prev + d * f) | round(4) }}
+        attributes:
+          valve_dhw: "{{ states('sensor.cx50_c30') | int(0) == 1 }}"
+
+
+  # Heat pump thermal output split by the G2 valve (added 2026-11-28)
+  - triggers:
+      - trigger: state
+        entity_id: sensor.heat_pump_output_power_interval_kwh
+        not_to: ["unknown", "unavailable"]
+    sensor:
+      - name: "Heat Pump DHW Output"
+        unique_id: hp_split_dhw_output_kwh
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:water-boiler
+        state: >
+          {% set prev = this.state | float(0) if this.state not in ['unknown', 'unavailable', None] else 0 %}
+          {% set a = trigger.from_state.state | float(none) if trigger.from_state else none %}
+          {% set b = trigger.to_state.state | float(none) %}
+          {% set d = (b - a) if (a is not none and b is not none and b >= a and (b - a) < 5) else 0 %}
+          {% set now_dhw = states('sensor.cx50_c30') | int(0) == 1 %}
+          {% set was_dhw = this.attributes.get('valve_dhw', false) %}
+          {% set v = states.sensor.cx50_c30 %}
+          {% set switched = v is not none and trigger.from_state is not none
+                            and v.last_changed > trigger.from_state.last_changed %}
+          {% set f = 1 if (now_dhw and was_dhw and not switched)
+                     else (0.5 if (now_dhw or was_dhw or switched) else 0) %}
+          {{ (prev + d * f) | round(4) }}
+        attributes:
+          valve_dhw: "{{ states('sensor.cx50_c30') | int(0) == 1 }}"
+      - name: "Heat Pump Heating Output"
+        unique_id: hp_split_heating_output_kwh
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:radiator
+        state: >
+          {% set prev = this.state | float(0) if this.state not in ['unknown', 'unavailable', None] else 0 %}
+          {% set a = trigger.from_state.state | float(none) if trigger.from_state else none %}
+          {% set b = trigger.to_state.state | float(none) %}
+          {% set d = (b - a) if (a is not none and b is not none and b >= a and (b - a) < 5) else 0 %}
+          {% set now_dhw = states('sensor.cx50_c30') | int(0) == 1 %}
+          {% set was_dhw = this.attributes.get('valve_dhw', false) %}
+          {% set v = states.sensor.cx50_c30 %}
+          {% set switched = v is not none and trigger.from_state is not none
+                            and v.last_changed > trigger.from_state.last_changed %}
+          {% set f = 1 if (now_dhw and was_dhw and not switched)
+                     else (0.5 if (now_dhw or was_dhw or switched) else 0) %}
+          {{ (prev + d * (1 - f)) | round(4) }}
+        attributes:
+          valve_dhw: "{{ states('sensor.cx50_c30') | int(0) == 1 }}"
+
+  - sensor:
+      - name: "Heat Pump Heating Electricity"
+        unique_id: hp_split_heating_electricity_kwh
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:radiator
+        availability: >
+          {{ has_value('sensor.cx50_heat_pump_consumption') and has_value('sensor.backup_water_heater_consumption')
+             and has_value('sensor.heat_pump_dhw_electricity') }}
+        state: >
+          {{ (states('sensor.cx50_heat_pump_consumption') | float(0)
+              + states('sensor.backup_water_heater_consumption') | float(0)
+              - states('sensor.heat_pump_dhw_electricity') | float(0)) | round(3) }}

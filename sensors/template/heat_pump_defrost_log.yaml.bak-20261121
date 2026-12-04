@@ -1,0 +1,103 @@
+# ==============================================================================
+# HEAT PUMP DEFROST LOG
+# ------------------------------------------------------------------------------
+# One row per defrost (binary_sensor.heat_pump_defrosting), newest first, last
+# 200 kept in attribute "rows" and appended to /media/heat_pump_defrosts.csv.
+#
+# Purpose: judge whether defrosts were actually needed. A heavily frosted coil
+# takes minutes to clear (defrost ends at coil P38 = 30 C) and is preceded by a
+# drop in heat output per compressor Hz and a rising air-coil temperature gap.
+# Short, cheap defrosts with no prior output drop = probably unnecessary.
+#
+# Site note: the house is beside a freshwater pond and the ocean. Wind-driven
+# spray/mist adds moisture that the outdoor RH sensor may not register, so wind
+# speed/gust/direction are logged alongside humidity and dew point.
+#
+# Coil temp = CX50 C00, ambient = C02 (per CX65 IOM C-parameter list).
+# ==============================================================================
+
+# Rolling 30 x 1-min samples of [heat W per compressor Hz, air-coil diff C]
+# for the current run; cleared when the compressor stops or a defrost runs.
+- trigger:
+    - platform: time_pattern
+      minutes: "/1"
+  sensor:
+    - name: "Heat Pump Defrost Precursor"
+      unique_id: heat_pump_defrost_precursor
+      icon: mdi:snowflake-alert
+      state: "{{ (this.attributes.get('samples') or []) | count }}"
+      attributes:
+        samples: >
+          {% set s = this.attributes.get('samples') or [] %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {% set w = states('sensor.heat_pump_thermal_power_output') | float(0) %}
+          {% set d = states('sensor.cx50_c02_c') | float(0) - states('sensor.cx50_c00_c') | float(0) %}
+          {% if hz <= 0 or is_state('binary_sensor.heat_pump_defrosting', 'on') %}{{ [] }}
+          {% elif hz >= 20 and w > 0 %}{{ (s + [[ (w / hz) | round(1), d | round(1) ]])[-30:] }}
+          {% else %}{{ s }}{% endif %}
+
+- trigger:
+    - platform: state
+      entity_id: binary_sensor.heat_pump_defrosting
+      from: "off"
+      to: "on"
+      id: start
+    - platform: state
+      entity_id: binary_sensor.heat_pump_defrosting
+      from: "on"
+      to: "off"
+      id: end
+  sensor:
+    - name: "Heat Pump Defrost Log"
+      unique_id: heat_pump_defrost_log
+      icon: mdi:snowflake-melt
+      state: "{{ (this.attributes.get('rows') or []) | count }}"
+      attributes:
+        open: "{{ trigger.id == 'start' }}"
+        cur: >
+          {% if trigger.id == 'start' %}
+            {% set s = state_attr('sensor.heat_pump_defrost_precursor', 'samples') or [] %}
+            {% set ns = namespace(ew=0, ed=0, lw=0, ld=0) %}
+            {% if s | count >= 15 %}
+              {% for x in s[:5] %}{% set ns.ew = ns.ew + x[0] / 5 %}{% set ns.ed = ns.ed + x[1] / 5 %}{% endfor %}
+              {% for x in s[-5:] %}{% set ns.lw = ns.lw + x[0] / 5 %}{% set ns.ld = ns.ld + x[1] / 5 %}{% endfor %}
+            {% endif %}
+            {% set rows = this.attributes.get('rows') or [] %}
+            {% set sst = state_attr('sensor.heat_pump_session_log', 'start_time') %}
+            {% set amb = states('sensor.cx50_c02_c') | float(none) %}
+            {% set coil = states('sensor.cx50_c00_c') | float(none) %}
+            {{ {
+              'start': now().isoformat(),
+              'ambient_f': (amb * 9 / 5 + 32) | round(1) if amb is not none else none,
+              'coil_c': coil,
+              'air_coil_diff_c': (amb - coil) | round(1) if amb is not none and coil is not none else none,
+              'outdoor_f': states('sensor.outdoor_temperature') | float(none),
+              'outdoor_rh': states('sensor.outdoor_humidity') | float(none),
+              'dew_point_f': states('sensor.outside_comfort_dew_point') | float(none) | round(1) if has_value('sensor.outside_comfort_dew_point') else none,
+              'wind_mph': states('sensor.gw2000b_wind_speed') | float(none),
+              'gust_mph': states('sensor.gw2000b_wind_gust') | float(none),
+              'wind_dir_10m': states('sensor.gw2000b_wind_direction_10m_avg') | float(none),
+              'session_max_hz': (state_attr('sensor.heat_pump_session_stats', 'hz_max') or none),
+              'pre_samples': s | count,
+              'w_per_hz_drop_pct': ((1 - ns.lw / ns.ew) * 100) | round(1) if ns.ew > 0 else none,
+              'air_coil_diff_rise_c': (ns.ld - ns.ed) | round(1) if s | count >= 15 else none,
+              'min_since_session_start': ((now() - as_datetime(sst)).total_seconds() / 60) | round(1) if sst else none,
+              'min_since_last_defrost': ((now() - as_datetime(rows[0].end)).total_seconds() / 60) | round(0) | int if rows and rows[0].end is defined else none,
+              'draw0': states('sensor.heat_pump_defrost_heat_draw_energy') | float(0),
+              'v180': states('sensor.v18_aux_heater_energy') | float(0),
+              'inlet_start_c': states('sensor.cx50_inlet_water_temp_c') | float(none)
+            } }}
+          {% else %}{{ this.attributes.get('cur') }}{% endif %}
+        rows: >
+          {% set rows = this.attributes.get('rows') or [] %}
+          {% set c = this.attributes.get('cur') %}
+          {% if trigger.id == 'end' and this.attributes.get('open', false) and c %}
+            {% set dur = (now() - as_datetime(c.start)).total_seconds() - 40 %}
+            {% set row = dict(c,
+                end=now().isoformat(),
+                duration_min=(dur / 60) | round(1),
+                heat_drawn_kwh=(states('sensor.heat_pump_defrost_heat_draw_energy') | float(0) - c.draw0) | round(3),
+                v18_kwh=[states('sensor.v18_aux_heater_energy') | float(0) - c.v180, 0] | max | round(3),
+                inlet_end_c=states('sensor.cx50_inlet_water_temp_c') | float(none)) %}
+            {{ ([row] + rows)[:200] }}
+          {% else %}{{ rows }}{% endif %}

@@ -1,0 +1,1318 @@
+##############################################################################
+#
+# The values of read directly via MODBUS from the heat pump are kept
+# in sensors scaled but unitless.  This is important so that calulcations 
+# can be done with the values without home assistant doing unit convervsions. 
+# The hidden unit conversions are likely to cause problems because of 
+# metric-english issues as well as different units for energy & power.
+#
+# Values that have units are named such that the last character(s) of the 
+# name will have some descriptive sffix so that the underlying uits can be 
+# inferred without referencing the documentation.  
+# For example "cx50_cooling_target_temp_c" would indicate a temperature in 
+# celsius.
+#
+#
+# Sensor names that start with "cx_" will be values that are taken 
+# from the CHiltrix device
+#
+# Sensor names that start with "hp_" will be heat pump related values that 
+# may be derived from "cx_" values, and could have units as part of their 
+# definitions.  Any sensor that has units as part of its underlying definition 
+# could be subject to on the fly conversion by home assistant.
+#
+##############################################################################
+
+- name: cx50
+  type: tcp
+  host: 192.168.1.100
+  port: 502
+  delay: 2
+  timeout: 5
+  sensors:
+
+# CX Control Paramters from various internet sources
+    - name: "cx50_on_off"
+      unique_id: "cx50_on_off"
+      input_type: holding
+      address: 140
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_operating_mode"
+      unique_id: "cx50_operating_mode"
+      input_type: holding
+      address: 141
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_cooling_target_temp_c"
+      unique_id: "cx50_cooling_target_temp_c"
+      state_class: measurement
+      input_type: holding
+      address: 142
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_heating_target_temp_c"
+      unique_id: "cx50_heating_target_temp_c"
+      state_class: measurement
+      input_type: holding
+      address: 143
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_dhw_target_temp_c"
+      # was: "Din7 AC Cooling Mode Switch",
+      unique_id: "cx50_dhw_target_temp_c"
+      state_class: measurement
+      input_type: holding
+      address: 144
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+# CX "P" Parameters start here see CX50-2-IOM.PDF for reference
+
+    - name: "cx50_p27_compressor_max_percent"
+      unique_id: "cx50_p27_compressor_max_percent"
+      state_class: measurement
+      input_type: holding
+      address: 27
+      slave: 1
+      scan_interval: 30
+
+    - name: "cx50_p57_ac_eheater_activated_ambiant_temperature"
+      unique_id: "cx50_p57_ac_eheater_activated_ambiant_temperature"
+      state_class: measurement
+      input_type: holding
+      address: 57
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_p59_ac_antifreeze_temperature"
+      unique_id: "cx50_p59_ac_antifreeze_temperature"
+      state_class: measurement
+      input_type: holding
+      address: 59
+      slave: 1
+      scan_interval: 60
+
+
+
+
+# CX "C" Parameters start here see CX50-2-IOM.PDF for reference
+
+    - name: "cx50_c00_c"
+      unique_id: "cx50_c00_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 200
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+
+    - name: "cx50_c01_c"
+      unique_id: "cx50_c01_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 201
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c02_c"
+      unique_id: "cx50_c02_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 202
+      slave: 1
+      precision: 1
+      scan_interval: 30    
+
+    - name: "cx50_c03_c"
+      unique_id: "cx50_c03_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 203
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c04_c"
+      unique_id: "cx50_c04_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 204
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c05_c"
+      unique_id: "cx50_c05_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 204
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c05_outlet_water_temp_c"
+      unique_id: "cx50_c05_outlet_water_temp_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 205
+      slave: 1
+      precision: 1
+      scan_interval: 15
+
+    - name: "cx50_outlet_water_temp_c"
+      unique_id: "cx50_outlet_water_temp_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 205
+      slave: 1
+      precision: 1
+      scan_interval: 15
+
+    - name: "cx50_owt_c"
+      unique_id: "cx50_owt_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 205
+      slave: 1
+      precision: 1
+      scan_interval: 15
+
+    - name: "cx50_c06_c"
+      unique_id: "cx50_c06_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 206
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c07"
+      unique_id: "cx50_c07"
+      state_class: measurement
+      input_type: holding
+      address: 207
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c08"
+      unique_id: "cx50_c08"
+      state_class: measurement
+      input_type: holding
+      address: 208
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c09"
+      unique_id: "cx50_c09"
+      state_class: measurement
+      input_type: holding
+      address: 209
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+# --- Added 2026-11-21 for defrost monitoring (read-only). Meanings per CX65 IOM; CX50 list skips C10-C12. ---
+    - name: "cx50_c10_raw"   # CX65: refrigerant high pressure (scale unknown, raw)
+      unique_id: "cx50_c10_raw"
+      state_class: measurement
+      input_type: holding
+      address: 210
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c11_raw"   # CX65: refrigerant low pressure (scale unknown, raw)
+      unique_id: "cx50_c11_raw"
+      state_class: measurement
+      input_type: holding
+      address: 211
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c12_raw"   # CX65: source-side water flow (raw)
+      unique_id: "cx50_c12_raw"
+      state_class: measurement
+      input_type: holding
+      address: 212
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c13"
+      unique_id: "cx50_c13"
+      state_class: measurement
+      input_type: holding
+      address: 213
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c14"
+      unique_id: "cx50_c14"
+      state_class: measurement
+      input_type: holding
+      address: 214
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c15"
+      unique_id: "cx50_c15"
+      state_class: measurement
+      input_type: holding
+      address: 215
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c16"
+      unique_id: "cx50_c16"
+      state_class: measurement
+      input_type: holding
+      address: 216
+      slave: 1
+      data_type: uint16
+      scan_interval: 15  # 2026-11-21 defrost monitor
+
+    - name: "cx50_c17"
+      unique_id: "cx50_c17"
+      state_class: measurement
+      input_type: holding
+      address: 217
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c18"
+      unique_id: "cx50_c18"
+      state_class: measurement
+      input_type: holding
+      address: 218
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c19"
+      unique_id: "cx50_c19"
+      state_class: measurement
+      input_type: holding
+      address: 219
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c20"
+      unique_id: "cx50_c20"
+      state_class: measurement
+      input_type: holding
+      address: 220
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c21"
+      unique_id: "cx50_c21"
+      state_class: measurement
+      input_type: holding
+      address: 221
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c22"
+      unique_id: "cx50_c22"
+      state_class: measurement
+      input_type: holding
+      address: 222
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c23"
+      unique_id: "cx50_c23"
+      state_class: measurement
+      input_type: holding
+      address: 223
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c24"
+      unique_id: "cx50_c24"
+      state_class: measurement
+      input_type: holding
+      address: 224
+      slave: 1
+      data_type: uint16
+      scan_interval: 60
+
+    - name: "cx50_c25"
+      unique_id: "cx50_c25"
+      state_class: measurement
+      input_type: holding
+      address: 225
+      slave: 1
+      data_type: uint16
+      scan_interval: 60
+
+    - name: "cx50_c26"
+      unique_id: "cx50_c26"
+      state_class: measurement
+      input_type: holding
+      address: 226
+      slave: 1
+      data_type: uint16
+      scan_interval: 60
+
+    - name: "cx50_c27"
+      unique_id: "cx50_c27"
+      state_class: measurement
+      input_type: holding
+      address: 227
+      slave: 1
+      data_type: uint16
+      scan_interval: 60
+
+    - name: "cx50_c28"
+      unique_id: "cx50_c28"
+      state_class: measurement
+      input_type: holding
+      address: 228
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c29"
+      unique_id: "cx50_c29"
+      state_class: measurement
+      input_type: holding
+      address: 229
+      slave: 1
+      scan_interval: 15  # 2026-11-21 defrost monitor
+      data_type: uint16
+
+    - name: "cx50_c30"
+      unique_id: "cx50_c30"
+      state_class: measurement
+      input_type: holding
+      address: 230
+      slave: 1
+      scan_interval: 15  # G2 valve output (DHW vs buffer) - faster for valve indicator
+      data_type: uint16
+
+    - name: "cx50_c31"
+      unique_id: "cx50_c31"
+      state_class: measurement
+      input_type: holding
+      address: 231
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c32"
+      unique_id: "cx50_c32"
+      state_class: measurement
+      input_type: holding
+      address: 232
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c33"
+      unique_id: "cx50_c33"
+      state_class: measurement
+      input_type: holding
+      address: 233
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c34"
+      unique_id: "cx50_c34"
+      state_class: measurement
+      input_type: holding
+      address: 234
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c35"
+      unique_id: "cx50_c35"
+      state_class: measurement
+      input_type: holding
+      address: 235
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c36"
+      unique_id: "cx50_36"
+      state_class: measurement
+      input_type: holding
+      address: 236
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c37"
+      unique_id: "cx50_c37"
+      state_class: measurement
+      input_type: holding
+      address: 237
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c38"
+      unique_id: "cx50_c38"
+      state_class: measurement
+      input_type: holding
+      address: 238
+      slave: 1
+      scan_interval: 60
+      data_type: uint16
+
+    - name: "cx50_c39"
+      unique_id: "cx50_c39"
+      state_class: measurement
+      input_type: holding
+      address: 239
+      slave: 1
+      precision: 1
+      scan_interval: 15  # 2026-11-22 EEV vs defrost
+
+    - name: "cx50_c40"
+      unique_id: "cx50_c40"
+      state_class: measurement
+      input_type: holding
+      address: 240
+      slave: 1
+      precision: 1
+      scan_interval: 15  # 2026-11-22 EEV vs defrost
+
+
+    - name: "cx50_c41_c"
+      unique_id: "cx50_c41_c"
+      state_class: measurement
+#      device_class: temperature
+      scale: 0.1
+      input_type: holding
+      address: 241
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c42_c"
+      unique_id: "cx50_c42_c"
+      state_class: measurement
+#      device_class: temperature
+      scale: 0.1
+      input_type: holding
+      address: 242
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c43"
+      unique_id: "cx50_c43"
+      state_class: measurement
+      input_type: holding
+      address: 243
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+    - name: "cx50_c44_fan_type"
+      unique_id: "cx50_c44_fan_type"
+      state_class: measurement
+      input_type: holding
+      address: 244
+      slave: 1
+      precision: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c45_ec_fan_motor_1_speed"
+      unique_id: "cx50_c45_ec_fan_motor_1_speed"
+      state_class: measurement
+      input_type: holding
+      address: 245
+      slave: 1
+      precision: 1
+      scan_interval: 15
+
+    - name: "cx50_c46_ec_fan_motor_2_speed"
+      unique_id: "cx50_c46_ec_fan_motor_2_speed"
+      state_class: measurement
+      input_type: holding
+      address: 246
+      slave: 1
+      precision: 1
+      scan_interval: 15
+
+    - name: "cx50_inlet_water_temp_c"
+      unique_id: "cx50_inlet_water_temp_c"
+      state_class: measurement
+#      device_class: temperature
+#      unit_of_measurement: "°C"
+      scale: 0.1
+      scan_interval: 15
+      input_type: holding
+      address: 281
+      slave: 1      
+      precision: 1
+
+    - name: "cx50_ambient_temp_c"
+      unique_id: "cx50_ambient_temp_c"
+      state_class: measurement
+#      device_class: temperature
+#      unit_of_measurement: "°C"
+      scale: 0.1
+      scan_interval: 15
+      address: 202
+      input_type: holding
+      slave: 1
+      precision: 1
+
+    - name: "cx50_suction_temp_c"
+      unique_id: "cx50_suction_temp_c"
+      state_class: measurement
+#      device_class: temperature
+#      unit_of_measurement: "°C"
+      scale: 0.1
+      scan_interval: 15
+      address: 203
+      input_type: holding
+      slave: 1
+      precision: 1
+
+    - name: "cx50_plate_exchange_temp_c"
+      unique_id: "cx50_plate_exchange_temp_c"
+      state_class: measurement
+#      device_class: temperature
+#      unit_of_measurement: "°C"
+      scale: 0.1
+      scan_interval: 15
+      address: 204
+      input_type: holding
+      slave: 1
+      precision: 1
+
+    - name: "cx50_ac_outlet_temp_c"
+      unique_id: "cx50_ac_outlet_temp_c"
+      state_class: measurement
+#      device_class: temperature
+#      unit_of_measurement: "°C"
+      scale: 0.1
+      scan_interval: 15
+      address: 205
+      input_type: holding
+      slave: 1
+      precision: 1
+
+    - name: "cx50_compressor_amps"
+      unique_id: "cx50_compressor_amps"
+      device_class: current
+      unit_of_measurement: "A"
+      state_class: measurement
+      scan_interval: 15
+      address: 209
+      input_type: holding
+      slave: 1
+
+    - name: "cx50_pump_flow_lpm"
+      unique_id: "cx50_pump_flow_lpm"
+      state_class: measurement
+      device_class: volume_flow_rate
+      unit_of_measurement: "L/min"
+      address: 213
+      slave: 1
+      scale: 0.1
+      scan_interval: 15
+      precision: 1
+
+    - name: "cx50_pump_flow_gpm"
+      unique_id: "cx50_pump_flow_gpm"
+      state_class: measurement
+      device_class: volume_flow_rate
+      unit_of_measurement: "gal/min"
+      address: 213
+      slave: 1
+      scale: .0264172176858
+      precision: 1
+      scan_interval: 15
+
+    - name: "cx50_compressor_frequency"
+      unique_id: "cx50_compressor_frequency"
+      state_class: measurement
+      device_class: frequency
+      unit_of_measurement: "Hz"
+      input_type: holding
+      address: 227
+      slave: 1
+      scan_interval: 15
+
+    - name: "cx50_c48_pump_speed_setting"
+      unique_id: "cx50_c48_pump_speed_setting"
+      state_class: measurement
+      input_type: holding
+      address: 248
+      slave: 1
+      scan_interval: 60
+
+# --- Added 2026-11-21 (read-only): C47, C49-C54 per CX50 IOM C-parameter list ---
+    - name: "cx50_c47_pump_type"   # 0 AC pump, 1 EC pump
+      unique_id: "cx50_c47_pump_type"
+      state_class: measurement
+      input_type: holding
+      address: 247
+      slave: 1
+      scan_interval: 300
+
+    - name: "cx50_c49_pump2_speed"   # 1~10 (10 = 100%)
+      unique_id: "cx50_c49_pump2_speed"
+      state_class: measurement
+      input_type: holding
+      address: 249
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c50_inductor_current_raw"   # Inductor AC current (raw)
+      unique_id: "cx50_c50_inductor_current_raw"
+      state_class: measurement
+      input_type: holding
+      address: 250
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c51_driver_status"   # Driver working status (hex)
+      unique_id: "cx50_c51_driver_status"
+      state_class: measurement
+      input_type: holding
+      address: 251
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c52_comp_shutdown_code"   # Compressor shut-down code (hex)
+      unique_id: "cx50_c52_comp_shutdown_code"
+      state_class: measurement
+      input_type: holding
+      address: 252
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c53_driver_max_hz"   # Driver allowed highest frequency 30-120 Hz
+      unique_id: "cx50_c53_driver_max_hz"
+      state_class: measurement
+      input_type: holding
+      address: 253
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c54_reduce_freq_temp"   # Reduce-frequency temperature setting 55-200 C
+      unique_id: "cx50_c54_reduce_freq_temp"
+      state_class: measurement
+      input_type: holding
+      address: 254
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_input_ac_voltage"
+      unique_id: "cx50_input_ac_voltage"
+      state_class: measurement
+      device_class: voltage
+      unit_of_measurement: "V"
+      input_type: holding
+      address: 255
+      slave: 1
+      scan_interval: 10
+
+    - name: "cx50_input_ac_current"
+      unique_id: "cx50_input_ac_current"
+      state_class: measurement
+      device_class: current
+      scale: 0.1
+      unit_of_measurement: "A"
+      input_type: holding
+      address: 256
+      slave: 1
+      scan_interval: 10
+
+    - name: "cx50_compressor_phase_current"
+      unique_id: "cx50_compressor_phase_current"
+      state_class: measurement
+      device_class: current
+      scale: 0.1
+      unit_of_measurement: "A"
+      input_type: holding
+      address: 257
+      slave: 1
+      scan_interval: 10
+
+    - name: "cx50_bus_line_voltage"
+      unique_id: "cx50_bus_line_voltage"
+      state_class: measurement
+      device_class: voltage
+      unit_of_measurement: "V"
+      input_type: holding
+      address: 258
+      slave: 1
+      scan_interval: 10
+
+    - name: "cx50_c59_fan_shutdown_code"
+      unique_id: "cx50_c59_fan_shutdown_code"
+      state_class: measurement
+      input_type: holding
+      address: 259
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c60_ipm_temp"
+      unique_id: "cx50_c60_ipm_temp"
+      state_class: measurement
+      input_type: holding
+      address: 260
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c61_compressor_total_running_time"
+      unique_id: "cx50_c61_compressor_total_running_time"
+      state_class: measurement
+      input_type: holding
+      address: 261
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c62_e_heater_compensation_power"
+      unique_id: "cx50_c62_e_heater_compensation_power"
+      state_class: measurement
+      input_type: holding
+      address: 262
+      slave: 1
+      scan_interval: 30
+
+
+    - name: "cx50_c63_din6_ac_heating_mode_switch"
+      unique_id: "cx50_c63_din6_ac_heating_mode_switch"
+      state_class: measurement
+      input_type: holding
+      address: 263
+      slave: 1
+      scan_interval: 30
+
+    - name: "cx50_c64_din7_ac_cooling_mode_switch"
+      unique_id: "cx50_c64_din7_ac_cooling_mode_switch"
+      state_class: measurement
+      input_type: holding
+      address: 264
+      slave: 1
+      scan_interval: 30
+
+    - name: "cx50_c65"
+      unique_id: "cx50_c65"
+      state_class: measurement
+      input_type: holding
+      address: 265
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c66"
+      unique_id: "cx50_c66"
+      state_class: measurement
+      input_type: holding
+      address: 266
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c67"
+      unique_id: "cx50_c67"
+      state_class: measurement
+      input_type: holding
+      address: 267
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c68"
+      unique_id: "cx50_c68"
+      state_class: measurement
+      input_type: holding
+      address: 268
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c69"
+      unique_id: "cx50_c69"
+      state_class: measurement
+      input_type: holding
+      address: 269
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c70"
+      unique_id: "cx50_c70"
+      state_class: measurement
+      input_type: holding
+      address: 270
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c71"
+      unique_id: "cx50_c71"
+      state_class: measurement
+      input_type: holding
+      address: 271
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c72"
+      unique_id: "cx50_c72"
+      state_class: measurement
+      input_type: holding
+      address: 272
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c73"
+      unique_id: "cx50_c73"
+      state_class: measurement
+      input_type: holding
+      address: 273
+      slave: 1
+      scan_interval: 60
+
+
+    - name: "cx50_c74"
+      unique_id: "cx50_c74"
+      state_class: measurement
+      input_type: holding
+      address: 274
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c75"
+      unique_id: "cx50_c75"
+      state_class: measurement
+      input_type: holding
+      address: 275
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c76"
+      unique_id: "cx50_c76"
+      state_class: measurement
+      input_type: holding
+      address: 276
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c77"
+      unique_id: "cx50_c77"
+      state_class: measurement
+      input_type: holding
+      address: 277
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c78"
+      unique_id: "cx50_c78"
+      state_class: measurement
+      input_type: holding
+      address: 278
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c79"
+      unique_id: "cx50_c79"
+      state_class: measurement
+      input_type: holding
+      address: 279
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c80_c"
+      unique_id: "cx50_c80_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 280
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c81_c"
+      unique_id: "cx50_c81_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 281
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c82_c"
+      unique_id: "cx50_c82_c"
+      state_class: measurement
+      scale: 0.1
+      input_type: holding
+      address: 282
+      slave: 1
+      precision: 1
+      scan_interval: 30
+
+    - name: "cx50_c83"
+      unique_id: "cx50_c83"
+      state_class: measurement
+      input_type: holding
+      address: 283
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c84"
+      unique_id: "cx50_c84"
+      state_class: measurement
+      input_type: holding
+      address: 284
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c84_fault_code"
+      unique_id: "cx50_c84_fault_code"
+      state_class: measurement
+      input_type: holding
+      address: 284
+      slave: 1
+      scan_interval: 30
+
+    - name: "cx50_c85"
+      unique_id: "cx50_c85"
+      state_class: measurement
+      input_type: holding
+      address: 285
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c86"
+      unique_id: "cx50_c86"
+      state_class: measurement
+      input_type: holding
+      address: 286
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c87"
+      unique_id: "cx50_c87"
+      state_class: measurement
+      input_type: holding
+      address: 287
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c88"
+      unique_id: "cx50_c88"
+      state_class: measurement
+      input_type: holding
+      address: 288
+      slave: 1
+      scan_interval: 60
+
+    - name: "cx50_c89"
+      unique_id: "cx50_c89"
+      state_class: measurement
+      input_type: holding
+      address: 289
+      slave: 1
+      scan_interval: 60
+
+  # ============================================================================
+  # CONTROL SWITCHES (Coils)
+  # ============================================================================
+  # ============================================================================
+  # NUMBER CONTROLS (Writable Parameters)
+  # ============================================================================
+
+# ----------------------------------------------------------------------------
+# READ-ONLY REGISTER SCAN (P-parameter discovery) -- added 2026-11-15
+# Reads holding registers 0-139 in two block requests every 5 min so their
+# values can be matched against P-parameters shown on the CX50 controller.
+# sensor.cx50_reg_scan_000 = reg 0, _000_1 = reg 1 ...; sensor.cx50_reg_scan_100 = reg 100 ...
+# Nothing here writes to the unit. Remove this block once mapping is done.
+# ----------------------------------------------------------------------------
+    - name: "cx50_reg_scan_000"
+      unique_id: "cx50_reg_scan_000"
+      input_type: holding
+      address: 0
+      slave: 1
+      data_type: int16
+      virtual_count: 99
+      scan_interval: 300
+
+    - name: "cx50_reg_scan_100"
+      unique_id: "cx50_reg_scan_100"
+      input_type: holding
+      address: 100
+      slave: 1
+      data_type: int16
+      virtual_count: 39
+      scan_interval: 300
+
+  numbers:
+    - name: "CX50 Heating Setpoint"
+      unique_id: cx50_heating_setpoint_c
+      address: 143  # P03 - AC heating target temp
+      slave: 1
+      data_type: uint16
+      min: 15
+      max: 60
+      step: 0.5
+      scale: 0.1
+      precision: 1
+      unit_of_measurement: "°C"
+      device_class: temperature
+      mode: slider
+      scan_interval: 30
+
+    - name: "CX50 Cooling Setpoint"
+      unique_id: cx50_cooling_setpoint_c
+      address: 142  # P02 - AC cooling target temp
+      slave: 1
+      data_type: uint16
+      min: 5
+      max: 30
+      step: 0.5
+      scale: 0.1
+      precision: 1
+      unit_of_measurement: "°C"
+      device_class: temperature
+      mode: slider
+      scan_interval: 30
+
+    - name: "CX50 DHW Setpoint"
+      unique_id: cx50_dhw_setpoint_c
+      address: 144  # P04 - DHW target temp
+      slave: 1
+      data_type: uint16
+      min: 20
+      max: 70
+      step: 0.5
+      scale: 0.1
+      precision: 1
+      unit_of_measurement: "°C"
+      device_class: temperature
+      mode: slider
+      scan_interval: 30
+
+    - name: "CX50 Compressor Max Percentage"
+      unique_id: cx50_compressor_max_percentage
+      address: 127  # P-13 - Compressor max speed
+      slave: 1
+      data_type: uint16
+      min: 30
+      max: 100
+      step: 1
+      unit_of_measurement: "%"
+      mode: slider
+      scan_interval: 30
+
+
+  switches:
+    # - name: "CX Power"
+    #   unique_id: cx_power_switch
+    #   address: 0  # 0x00
+    #   slave: 1
+    #   write_type: coil
+    #   command_on: 1
+    #   command_off: 0
+    #   scan_interval: 10
+
+    # - name: "CX Silent Mode Control"
+    #   unique_id: cx_silent_mode_control
+    #   address: 262  # 0x106
+    #   slave: 1
+    #   write_type: holding
+    #   command_on: 1
+    #   command_off: 0
+    #   scan_interval: 60
+
+    - name: "CX DHW Priority Control"
+      unique_id: cx_dhw_priority_control
+      address: 263  # 0x107
+      slave: 1
+      write_type: holding
+      command_on: 1
+      command_off: 0
+      scan_interval: 60
+  
+  # ============================================================================
+  # CLIMATE CONTROL (Operation Mode)
+  # ============================================================================
+  # climates:
+  #   - name: "CX Climate Control"
+  #     unique_id: cx_climate
+  #     address: 1  # 0x01 - Operation mode register
+  #     slave: 1
+  #     data_type: uint16
+  #     target_temp_register: 209  # 0xD1 - Setpoint temperature
+  #     max_temp: 60
+  #     min_temp: 15
+  #     temp_step: 0.5
+  #     temperature_unit: C
+  #     scan_interval: 30
+
+
+  
+- name: "Zone Override"
+  type: tcp
+  host: 192.168.1.100 # Your Waveshare IP address
+  port: 502 # Standard Modbus TCP port
+
+  # --- WRITABLE & READABLE: 8 Relay Output Channels (Coils) ---
+  switches:
+    - name: "Main Floor Override"
+      unique_id: zone_1_main_floor_override
+      slave: 1
+      address: 0
+      write_type: coil
+
+    - name: "Lower Level Bedroom Override"
+      unique_id: zone_9_lower_level_bedroom_override    
+      slave: 1
+      address: 1
+      write_type: coil
+ 
+    - name: "Family Room Override"
+      unique_id: zone_10_family_room_override
+      address: 2
+      write_type: coil
+      slave: 1
+
+    - name: "Office/Workshop Override"
+      unique_id: zone_11_office_workshop_override
+      slave: 1
+      address: 3
+      write_type: coil
+
+    - name: "Master Suite Override"
+      unique_id: zone_17_master_suite_override
+      slave: 1
+      address: 4
+      write_type: coil
+
+    - name: "Front Bedroom Override"
+      unique_id: zone_18__front_bedroom_override
+      slave: 1
+      address: 5
+      write_type: coil
+
+    - name: "Master Bath Override"
+      unique_id: zone_19_master_bath_override
+      slave: 1
+      address: 6
+      write_type: coil
+
+    - name: "Circulation Pump Override"
+      unique_id: circulation_pump_override
+      slave: 1
+      address: 7
+      write_type: coil
+
+  # --- READ-ONLY: Firmware Version ---
+  sensors:
+    - name: "Firmware Version"
+      unique_id: zone_override_firmware_version
+      slave: 1
+      address: 32768 # 0x8000
+      input_type: holding
+      data_type: uint16
+
+
+
+- name: "Zone Cut-Off"
+  type: tcp
+  host: 192.168.1.100 # Your Waveshare IP address
+  port: 502 # Standard Modbus TCP port
+
+  # --- WRITABLE & READABLE: 8 Relay Output Channels (Coils) ---
+  switches:
+    - name: "Main Floor Cut-Off"
+      unique_id: zone_1_main_floor_cutoff
+      slave: 1
+      address: 0
+      write_type: coil
+
+    - name: "Lower Level Bedroom Cut-Off"
+      unique_id: zone_9_lower_level_bedroom_cutoff    
+      slave: 1
+      address: 1
+      write_type: coil
+ 
+    - name: "Family Room Cut-Off"
+      unique_id: zone_10_family_room_cutoff
+      address: 2
+      write_type: coil
+      slave: 1
+
+    - name: "Office/Workshop Cut-Off"
+      unique_id: zone_11_office_workshop_cutoff
+      slave: 1
+      address: 3
+      write_type: coil
+
+    - name: "Master Suite Cut-Off"
+      unique_id: zone_17_master_suite_cutoff
+      slave: 1
+      address: 4
+      write_type: coil
+
+    - name: "Front Bedroom Cut-Off"
+      unique_id: zone_18__front_bedroom_cutoff
+      slave: 1
+      address: 5
+      write_type: coil
+
+    - name: "Master Bath Cut-Off"
+      unique_id: zone_19_master_bath_cutoff
+      slave: 1
+      address: 6
+      write_type: coil
+
+    - name: "Circulation Pump Cut-Off"
+      unique_id: circulation_pump_cutoff
+      slave: 1
+      address: 7
+      write_type: coil
+
+# --- READ-ONLY: Firmware Version ---
+  sensors:
+    - name: "Firmware Version"
+      unique_id: zone_cutoff_firmware_version
+      slave: 1
+      address: 32768 # 0x8000
+      input_type: holding
+      data_type: uint16

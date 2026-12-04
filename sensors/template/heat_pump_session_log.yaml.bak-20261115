@@ -1,0 +1,183 @@
+# ============================================================================
+# Heat Pump Session Log
+# ----------------------------------------------------------------------------
+# One row per heat pump "session": from off (no heat) -> running -> off again.
+# Defrost dropouts are merged: a session only ends after 3 minutes off, and an
+# "on" while a session is still open is ignored.
+#
+# Per session (newest first, last 100 kept in attribute "sessions"):
+#   start / end / seconds / minutes
+#   ambient_f     time-weighted average ambient temperature (°F)
+#   heat_kwh      heat delivered by the heat pump (CX50 inlet/outlet + flow)
+#   elec_kwh      whole-unit electricity, Leviton breaker (compressor, pump,
+#                 fan, controls)
+#   cx50_kwh      CX50-reported compressor drive input (C56 x C55), reference
+#   v18_kwh       V18 auxiliary heater electricity (Leviton breaker)
+#   cop           heat_kwh / elec_kwh                    (heat pump only)
+#   sys_cop       (heat_kwh + v18_kwh) / (elec_kwh + v18_kwh)
+#                 V18 heat counted at COP 1; the V18 is downstream of the CX50
+#                 outlet sensor so its heat is not in heat_kwh.
+#   defrosts      number of defrost cycles in the session
+#   defrost_kwh   heat pulled back out of the water loop during defrosts
+#   min_supply_f  lowest buffer supply-to-load temperature during the session
+#
+# State = heat-pump-only COP of the most recent session. Restored on restart.
+# ============================================================================
+- trigger:
+    - platform: state
+      entity_id: binary_sensor.heat_pump_running
+      to: "on"
+      id: start
+    - platform: state
+      entity_id: binary_sensor.heat_pump_running
+      from: "on"
+      to: "off"
+      for: "00:03:00"
+      id: stop
+  sensor:
+    - name: "Heat Pump Session Log"
+      unique_id: heat_pump_session_log
+      icon: mdi:history
+      state: >
+        {% set s = this.attributes.get('sessions', []) %}
+        {{ s[0].cop if s and s[0].cop is not none else 'unknown' }}
+      attributes:
+        open: >
+          {{ trigger.id == 'start' }}
+        start_time: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ now().isoformat() }}
+          {% else %}{{ this.attributes.get('start_time') }}{% endif %}
+        start_heat: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.heat_pump_output_power_interval_kwh') | float(0) }}
+          {% else %}{{ this.attributes.get('start_heat') }}{% endif %}
+        start_elec: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.cx50_heat_pump_consumption') | float(0) }}
+          {% else %}{{ this.attributes.get('start_elec') }}{% endif %}
+        start_cx50: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.heat_pump_input_power_interval_kwh') | float(0) }}
+          {% else %}{{ this.attributes.get('start_cx50') }}{% endif %}
+        start_v18: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.v18_aux_heater_energy') | float(0) }}
+          {% else %}{{ this.attributes.get('start_v18') }}{% endif %}
+        start_amb: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.heat_pump_ambient_degree_hours') | float(0) }}
+          {% else %}{{ this.attributes.get('start_amb') }}{% endif %}
+        start_defrosts: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.heat_pump_defrost_count') | float(0) }}
+          {% else %}{{ this.attributes.get('start_defrosts') }}{% endif %}
+        start_defrost_kwh: >
+          {% if trigger.id == 'start' and not this.attributes.get('open', false) %}{{ states('sensor.heat_pump_defrost_heat_draw_energy') | float(0) }}
+          {% else %}{{ this.attributes.get('start_defrost_kwh') }}{% endif %}
+        sessions: >
+          {% set s = this.attributes.get('sessions', []) %}
+          {% if trigger.id == 'stop' and this.attributes.get('open', false) and this.attributes.get('start_time') %}
+            {% set start = as_datetime(this.attributes.start_time) %}
+            {% set end = trigger.to_state.last_changed %}
+            {% set run_s = (end - start).total_seconds() %}
+            {% set span_h = (now() - start).total_seconds() / 3600 %}
+            {% set heat = (states('sensor.heat_pump_output_power_interval_kwh') | float(0) - this.attributes.get('start_heat', 0) | float(0)) %}
+            {% set elec = (states('sensor.cx50_heat_pump_consumption') | float(0) - this.attributes.get('start_elec', 0) | float(0)) %}
+            {% set cx50 = (states('sensor.heat_pump_input_power_interval_kwh') | float(0) - this.attributes.get('start_cx50', 0) | float(0)) %}
+            {% set v18 = [(states('sensor.v18_aux_heater_energy') | float(0) - this.attributes.get('start_v18', 0) | float(0)), 0] | max %}
+            {% set amb = (states('sensor.heat_pump_ambient_degree_hours') | float(0) - this.attributes.get('start_amb', 0) | float(0)) / span_h if span_h > 0 else none %}
+            {% set defrosts = (states('sensor.heat_pump_defrost_count') | float(0) - this.attributes.get('start_defrosts', 0) | float(0)) | int(0) %}
+            {% set defrost_kwh = (states('sensor.heat_pump_defrost_heat_draw_energy') | float(0) - this.attributes.get('start_defrost_kwh', 0) | float(0)) %}
+            {% set min_sup = states('sensor.heat_pump_session_min_supply') | float(none) %}
+            {% set row = {
+              'start': start.isoformat(),
+              'end': end.isoformat(),
+              'seconds': run_s | round(0) | int,
+              'minutes': (run_s / 60) | round(0) | int,
+              'ambient_f': amb | round(1) if amb is not none else none,
+              'heat_kwh': heat | round(3),
+              'elec_kwh': elec | round(3),
+              'cx50_kwh': cx50 | round(3),
+              'v18_kwh': v18 | round(3),
+              'cop': (heat / elec) | round(2) if elec > 0.01 else none,
+              'sys_cop': ((heat + v18) / (elec + v18)) | round(2) if (elec + v18) > 0.01 else none,
+              'defrosts': defrosts,
+              'defrost_kwh': defrost_kwh | round(3),
+              'min_supply_f': min_sup | round(1) if min_sup is not none else none
+            } %}
+            {{ ([row] + s)[:100] }}
+          {% else %}
+            {{ s }}
+          {% endif %}
+
+# On while a session is open (stays on through defrost dropouts).
+# Used by the "Heat Pump Daily Cycle Count" history_stats sensor.
+- binary_sensor:
+    - name: "Heat Pump Session Active"
+      unique_id: heat_pump_session_active
+      device_class: running
+      icon: mdi:heat-pump-outline
+      state: >
+        {{ state_attr('sensor.heat_pump_session_log', 'open') in [true, 'True', 'true'] }}
+
+# ----------------------------------------------------------------------------
+# Defrost tracking
+# During defrost the CX50 reverses and pulls heat out of the water loop, so its
+# measured thermal output goes negative.
+# ----------------------------------------------------------------------------
+- binary_sensor:
+    - name: "Heat Pump Defrosting"
+      unique_id: heat_pump_defrosting
+      icon: mdi:snowflake-melt
+      delay_on: "00:00:20"
+      delay_off: "00:01:00"
+      state: >
+        {{ states('sensor.heat_pump_thermal_power_output') | float(0) < -300 }}
+
+- sensor:
+    # Heat being pulled from the water loop (W). Integrated in legacy_sensors.yaml
+    - name: "Heat Pump Defrost Heat Draw"
+      unique_id: heat_pump_defrost_heat_draw
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:snowflake-thermometer
+      state: >
+        {% set w = states('sensor.heat_pump_thermal_power_output') | float(0) %}
+        {{ (-w) | round(0) if w < -300 else 0 }}
+      availability: >
+        {{ has_value('sensor.heat_pump_thermal_power_output') }}
+
+- trigger:
+    - platform: state
+      entity_id: binary_sensor.heat_pump_defrosting
+      from: "off"
+      to: "on"
+  sensor:
+    - name: "Heat Pump Defrost Count"
+      unique_id: heat_pump_defrost_count
+      state_class: total_increasing
+      icon: mdi:counter
+      state: >
+        {{ (this.state | int(0)) + 1 }}
+
+# Lowest buffer supply-to-load temperature during the current/last session
+- trigger:
+    - platform: state
+      entity_id: sensor.heat_pump_session_log
+      attribute: start_time
+      id: reset
+    - platform: state
+      entity_id: sensor.hvac_temp_buffer_supply_to_load
+      id: temp
+  sensor:
+    - name: "Heat Pump Session Min Supply"
+      unique_id: heat_pump_session_min_supply
+      unit_of_measurement: "°F"
+      device_class: temperature
+      icon: mdi:thermometer-chevron-down
+      state: >
+        {% set t = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}
+        {% set open = state_attr('sensor.heat_pump_session_log', 'open') in [true, 'True', 'true'] %}
+        {% set prev = this.state | float(none) %}
+        {% if trigger.id == 'reset' %}
+          {{ t if t is not none else prev }}
+        {% elif open and t is not none and (prev is none or t < prev) %}
+          {{ t }}
+        {% else %}
+          {{ prev if prev is not none else t }}
+        {% endif %}

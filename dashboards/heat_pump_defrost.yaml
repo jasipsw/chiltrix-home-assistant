@@ -1,0 +1,472 @@
+# Defrost Monitor - SOURCE for the 'Defrost Monitor' view of the heat-pump dashboard.
+# (2026-11-22: moved from its own sidebar dashboard into the Heat Pump dashboard;
+# edits here are pushed into that view, this file is no longer loaded directly.)
+# Built 2026-11-21. Read-only views of the CX50 defrost behaviour.
+title: Defrost Monitor
+views:
+  - title: Defrost
+    path: defrost
+    icon: mdi:snowflake-melt
+    type: sections
+    max_columns: 3
+    sections:
+      # ---------------------------------------------------------------- now
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Right now
+          - type: tile
+            entity: binary_sensor.heat_pump_defrosting
+            name: Defrosting
+          - type: tile
+            entity: binary_sensor.heat_pump_outdoor_fan_running
+            name: Outdoor fan
+          - type: tile
+            entity: sensor.cx50_compressor_frequency
+            name: Compressor Hz
+          - type: tile
+            entity: sensor.heat_pump_coil_air_gap
+            name: Air-coil gap
+          - type: tile
+            entity: sensor.cx50_c00_c
+            name: Coil (C00) °C
+          - type: tile
+            entity: sensor.cx50_c02_c
+            name: Outdoor air (C02) °C
+          - type: tile
+            entity: binary_sensor.cx50_c16_defrost_flag
+            name: C16 register flag
+          - type: tile
+            entity: sensor.heat_pump_defrosts_today
+            name: Defrosts today (calculated)
+          - type: tile
+            entity: sensor.cx50_c16_defrost_flags_today
+            name: C16 flags today (register)
+          - type: tile
+            entity: sensor.heat_pump_defrost_time_today
+            name: Defrost time today
+          - type: tile
+            entity: sensor.heat_pump_defrost_heat_today
+            name: Heat pulled today
+
+      # ---------------------------------------------------------------- charts
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Last 24 hours
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: full
+            header:
+              show: true
+              title: Coil vs outdoor air, with defrost entry limits
+            graph_span: 24h
+            update_interval: 1min
+            apex_config:
+              legend:
+                show: true
+              stroke:
+                width: [2, 2, 1, 1, 0]
+                dashArray: [0, 0, 6, 3, 0]
+            yaxis:
+              - id: t
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "°C"
+              - id: d
+                opposite: true
+                show: false
+                min: 0
+                max: 1
+            series:
+              - entity: sensor.cx50_c02_c
+                name: Outdoor air (C02)
+                yaxis_id: t
+                color: "#1c7ed6"
+                group_by: {func: avg, duration: 2min}
+              - entity: sensor.cx50_c00_c
+                name: Coil (C00)
+                yaxis_id: t
+                color: "#e03131"
+                group_by: {func: min, duration: 2min}
+              - entity: sensor.cx50_p35_defrost_start_coil_temp
+                name: P35 start coil temp
+                yaxis_id: t
+                color: "#f08c00"
+              - entity: sensor.cx50_p45_allowed_defrost_coil_temp
+                name: P45 allowed coil temp
+                yaxis_id: t
+                color: "#862e9c"
+              - entity: binary_sensor.heat_pump_defrosting
+                name: Defrost
+                yaxis_id: d
+                type: area
+                color: "#74c0fc"
+                opacity: 0.35
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+              - entity: binary_sensor.cx_dhw_mode
+                name: DHW mode
+                yaxis_id: d
+                type: area
+                color: "#b197fc"
+                opacity: 0.25
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: full
+            header:
+              show: true
+              title: Frost signals - air-coil gap vs P39, heat output per Hz
+            graph_span: 24h
+            update_interval: 1min
+            apex_config:
+              legend:
+                show: true
+              stroke:
+                width: [2, 1, 2, 0]
+                dashArray: [0, 6, 0, 0]
+            yaxis:
+              - id: gap
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "Gap °C"
+              - id: wpz
+                opposite: true
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "W per Hz"
+              - id: d
+                opposite: true
+                show: false
+                min: 0
+                max: 1
+            series:
+              - entity: sensor.heat_pump_coil_air_gap
+                name: Air-coil gap (C02-C00)
+                yaxis_id: gap
+                color: "#e8590c"
+                group_by: {func: max, duration: 2min}
+              - entity: sensor.cx50_p39_defrost_air_coil_diff
+                name: P39 start gap
+                yaxis_id: gap
+                color: "#f08c00"
+              - entity: sensor.heat_pump_heat_per_hz
+                name: Heat per Hz
+                yaxis_id: wpz
+                color: "#2f9e44"
+                group_by: {func: avg, duration: 2min}
+              - entity: binary_sensor.heat_pump_defrosting
+                name: Defrost
+                yaxis_id: d
+                type: area
+                color: "#74c0fc"
+                opacity: 0.35
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+              - entity: binary_sensor.cx_dhw_mode
+                name: DHW mode
+                yaxis_id: d
+                type: area
+                color: "#b197fc"
+                opacity: 0.25
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: full
+            header:
+              show: true
+              title: Compressor, fan, heat output - calculated defrost (shaded) vs register indicators C16 / C29
+            graph_span: 24h
+            update_interval: 1min
+            apex_config:
+              legend:
+                show: true
+            yaxis:
+              - id: hz
+                min: 0
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "Hz / fan rpm÷10"
+              - id: kw
+                opposite: true
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "kW"
+              - id: d
+                opposite: true
+                show: false
+                min: 0
+                max: 1
+            series:
+              - entity: sensor.cx50_compressor_frequency
+                name: Compressor Hz
+                yaxis_id: hz
+                color: "#495057"
+                curve: stepline
+              - entity: sensor.cx50_c45_ec_fan_motor_1_speed
+                name: Fan rpm ÷10
+                yaxis_id: hz
+                color: "#1098ad"
+                curve: stepline
+                transform: "return x / 10;"
+              - entity: binary_sensor.cx50_c16_defrost_flag
+                name: C16 flag (register)
+                yaxis_id: d
+                color: "#d6336c"
+                curve: stepline
+                stroke_width: 3
+                transform: "return x === 'on' ? 0.9 : 0;"
+              - entity: sensor.cx50_c29
+                name: C29 fan relay (register)
+                yaxis_id: d
+                color: "#f59f00"
+                curve: stepline
+                stroke_width: 2
+                transform: "return Number(x) > 0 ? 0.8 : 0;"
+              - entity: sensor.heat_pump_thermal_power_output
+                name: Heat output kW
+                yaxis_id: kw
+                color: "#e03131"
+                transform: "return x / 1000;"
+                group_by: {func: avg, duration: 1min}
+              - entity: binary_sensor.heat_pump_defrosting
+                name: Defrost
+                yaxis_id: d
+                type: area
+                color: "#74c0fc"
+                opacity: 0.35
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+              - entity: binary_sensor.cx_dhw_mode
+                name: DHW mode
+                yaxis_id: d
+                type: area
+                color: "#b197fc"
+                opacity: 0.25
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+
+      # ---------------------------------------------------------------- log
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Recent defrosts and the entry conditions
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {% set rows = (state_attr('sensor.heat_pump_defrost_log', 'rows') or []) | selectattr('type', 'defined') | list %}
+              {% set p35 = states('sensor.cx50_p35_defrost_start_coil_temp') | float(-1) %}
+              {% set p39 = states('sensor.cx50_p39_defrost_air_coil_diff') | float(8) %}
+              {% set p45 = states('sensor.cx50_p45_allowed_defrost_coil_temp') | float(-4) %}
+              {% macro v(x, d=1) %}{{ '–' if x is none or x == '' else ((x | float | round(0) | int) if d == 0 else (x | float | round(d))) }}{% endmacro %}
+              {% macro ok(c) %}{{ '✅' if c else '·' }}{% endmacro %}
+              Checks use the current settings: coil ≤ **P35 {{ p35 }} °C**, gap ≥ **P39 {{ p39 }} °C**, coil ≤ **P45 {{ p45 }} °C**.
+              "Before" values are the last normal heating reading ≥45 s before the fan stopped.
+
+
+              | Start | Type | Mode | Run min | Out °F | RH | Coil °C | Gap °C | ≤P35 | ≥P39 | ≤P45 | Gap rise | W/Hz drop | Defrost min | kWh | C16 | C29 |
+              |---|---|---|---:|---:|---:|---:|---:|:-:|:-:|:-:|---:|---:|---:|---:|:-:|:-:|
+              {% for r in rows[:20] -%}
+              {% set c = r.pre_coil_c %}{% set g = r.pre_gap_c %}| {{ as_timestamp(r.start) | timestamp_custom('%a %-I:%M %p') }} | {{ 'start' if r.type == 'after_start' else 'run' if r.type == 'in_run' else '?' }} | {{ ('DHW' ~ (' +' ~ (r.min_since_mode_change | round(0) | int) ~ 'm' if r.min_since_mode_change is defined and r.min_since_mode_change is not none and r.min_since_mode_change < 60 else '')) if r.get('mode') == 'dhw' else ('heat' if r.get('mode') == 'heat' else '–') }} | {{ v(r.run_min, 0) }} | {{ v(r.outdoor_f, 0) }} | {{ v(r.outdoor_rh, 0) }} | {{ v(c) }} | {{ v(g) }} | {{ ok(c is not none and c | float <= p35) }} | {{ ok(g is not none and g | float >= p39) }} | {{ ok(c is not none and c | float <= p45) }} | {{ v(r.gap_rise_c) }} | {{ v(r.w_per_hz_drop_pct, 0) }}% | {{ v(r.defrost_min) }} | {{ v(r.heat_drawn_kwh, 2) }} | {{ '–' if r.c16_flag_seen is not defined else ok(r.c16_flag_seen) }} | {{ '–' if r.c29_change_seen is not defined else ok(r.c29_change_seen) }} |
+              {% endfor %}
+
+              {% if not rows %}_No defrosts logged with the new format yet. The first one will appear here._{% endif %}
+
+              **Mode** = space heating or DHW at defrost entry ("DHW +3m" = 3 min after the switch to hot water).
+
+              **C16 / C29** = did that register change during the calculated defrost (✅ yes, · no, – not recorded yet). If C16 is a true defrost flag (CX65 manual) it should be ✅ on every row; if it never is, on this CX50 it's the P05 status the CX50 manual describes.
+
+              **Reading it:** a defrost with little gap rise and no W/Hz drop had little or no frost (typical of the "start" type). Real frost shows a growing gap and a falling W/Hz before the defrost.
+
+      # ---------------------------------------------------------------- daily + settings
+      - type: grid
+        cards:
+          - type: heading
+            heading: Daily summary
+          - type: markdown
+            content: |
+              {% set days = state_attr('sensor.heat_pump_defrost_daily_summary', 'days') or [] %}
+              | Day | Defrosts | Start | Run | C16 flags | Heat kWh | Interrupt min | Avg gap rise | Min out °F |
+              |---|---:|---:|---:|---:|---:|---:|---:|---:|
+              {% for d in days[:14] -%}
+              | {{ as_timestamp(d.date ~ 'T12:00:00') | timestamp_custom('%a %b %-d') }} | {{ d.defrosts }} | {{ d.after_start }} | {{ d.in_run }} | {{ d.c16_flags_today if d.c16_flags_today is defined else '–' }} | {{ d.heat_kwh }} | {{ d.interruption_min }} | {{ d.avg_gap_rise_c if d.avg_gap_rise_c is not none else '–' }} | {{ d.min_outdoor_f | round(0) if d.min_outdoor_f is not none else '–' }} |
+              {% endfor %}
+
+              {% if not days %}_The first daily line is written at 11:59 PM._{% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: CX50 defrost settings
+          - type: markdown
+            content: |
+              {% set info = [
+                [5, 'Defrost method (0 = method 1)', 0],
+                [34, 'Defrost method', 0],
+                [35, 'Defrost entry coil temp °C', -1],
+                [39, 'Entry gate: no defrost if air − coil < P39 °C', 8],
+                [45, 'Allowed defrost coil temp °C', -4],
+                [36, 'Defrost interval multiplier (0 = off)', 1],
+                [37, 'First defrost interval min', 50],
+                [46, 'Allowed defrost time min', none],
+                [44, 'Minimum allowed Δ (meaning unclear)', none],
+                [38, 'Defrost exit coil temp °C', 30],
+                [102, 'EEV opening in defrost (steps)', 350],
+                [27, 'Compressor max speed %', 100],
+                [26, 'Compressor min speed %', none],
+                [81, 'Night mode on (1)', 0],
+                [82, 'Night mode start h', 22],
+                [83, 'Night mode end h', 6]
+              ] %}
+              | P | Setting | Value | Default |
+              |---|---|---:|---:|
+              {% for x in info -%}
+              {% set n = x[0] %}{% set e = ('sensor.cx50_reg_scan_000_' ~ n) if n < 100 else ('sensor.cx50_reg_scan_100_' ~ (n - 100)) %}{% set v = states(e) | float(none) %}| P{{ '%02d' % n }} | {{ x[1] }} | {{ ('**' ~ (v | int) ~ '**' if x[2] is not none and v != x[2] else (v | int)) if v is not none else '–' }} | {{ x[2] if x[2] is not none else '?' }} |
+              {% endfor %}
+
+              **Built-in outdoor reset ("heating method 2")**:
+              {% set r = [[13, 'Method 2 start outdoor temp °C'], [20, 'Target water temp correction °C'], [21, 'Outdoor temp correction factor'], [22, 'Calculation start outdoor temp °C']] -%}
+              {% for x in r %}P{{ x[0] }} {{ x[1] }}: **{{ states('sensor.cx50_reg_scan_000_' ~ x[0]) | float(none) | int(none) if has_value('sensor.cx50_reg_scan_000_' ~ x[0]) else '–' }}**{{ ' · ' if not loop.last }}{% endfor %}
+
+              On this unit P20/P21 are *not* night-mode limits (as the CX65 manual lists) and C16 is "P05 status", not a defrost flag. **Bold** = differs from default. Read every 5 min; nothing here writes to the unit.
+      # ---------------------------------------------------------------- V18 / E2
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Backup heat - V18 (E2)
+          - type: tile
+            entity: sensor.cx50_c20
+            name: C20 E2 output (1 = on)
+          - type: tile
+            entity: sensor.cx50_c62_e_heater_compensation_power
+            name: C62 E2 power request (W)
+          - type: tile
+            entity: sensor.v18_auxiliary_water_heater_watts
+            name: V18 watts (breaker)
+          - type: tile
+            entity: sensor.v18_aux_heater_energy
+            name: V18 energy
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: full
+            header:
+              show: true
+              title: V18 vs heat pump water temps and outdoor air (defrost shaded)
+            graph_span: 24h
+            update_interval: 1min
+            apex_config:
+              legend:
+                show: true
+            yaxis:
+              - id: w
+                min: 0
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "V18 W"
+              - id: t
+                opposite: true
+                decimals: 0
+                apex_config:
+                  title:
+                    text: "°C"
+              - id: d
+                opposite: true
+                show: false
+                min: 0
+                max: 1
+            series:
+              - entity: sensor.v18_auxiliary_water_heater_watts
+                name: V18 W
+                yaxis_id: w
+                type: area
+                color: "#e03131"
+                opacity: 0.4
+                curve: stepline
+              - entity: sensor.cx50_inlet_water_temp_c
+                name: HP inlet °C
+                yaxis_id: t
+                color: "#1c7ed6"
+                group_by: {func: avg, duration: 2min}
+              - entity: sensor.cx50_c02_c
+                name: Outdoor air °C
+                yaxis_id: t
+                color: "#868e96"
+                group_by: {func: avg, duration: 5min}
+              - entity: binary_sensor.heat_pump_defrosting
+                name: Defrost
+                yaxis_id: d
+                type: area
+                color: "#74c0fc"
+                opacity: 0.35
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+              - entity: binary_sensor.cx_dhw_mode
+                name: DHW mode
+                yaxis_id: d
+                type: area
+                color: "#b197fc"
+                opacity: 0.25
+                curve: stepline
+                transform: "return x === 'on' ? 1 : 0;"
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {% set info = [
+                [56, 'Backup heat type', '0 = V18 (variable SSR), 1 = 2nd heat source relay, 2 = none', 0],
+                [113, 'E1/E2 enabled', '0 none, 1 E1, 2 E2, 3 both', 3],
+                [57, 'E2 allowed below outdoor temp', '°C (−20…20); E2 locked out above this', 0],
+                [40, 'E2 start delay', 'min the compressor must miss target first (CX65 range 5–15)', 10],
+                [41, 'V18 SSR ramp-up rate', 'min (1–20)', 5],
+                [19, 'E2 on in defrost below water temp', '°C inlet/outlet (4–55), only if outdoor < P57', 20],
+                [58, 'Compressor disabled below outdoor temp', '°C (−30…15); E2 only below this', -27],
+                [103, 'E2 heater power', 'W (CX65 sheet value 5500)', 5000],
+                [106, 'Rated heater voltage', 'V', 230],
+                [107, 'Heater transfer factor', '100–600', 500],
+                [108, 'Heater voltage compensation', '−20…20', 0]
+              ] %}
+              | P | Setting | Value | Default | Notes |
+              |---|---|---:|---:|---|
+              {% for x in info -%}
+              {% set n = x[0] %}{% set e = ('sensor.cx50_reg_scan_000_' ~ n) if n < 100 else ('sensor.cx50_reg_scan_100_' ~ (n - 100)) %}{% set v = states(e) | float(none) %}| P{{ '%02d' % n }} | {{ x[1] }} | {{ ('**' ~ (v | int) ~ '**' if v != x[3] else (v | int)) if v is not none else '–' }} | {{ x[3] }} | {{ x[2] }} |
+              {% endfor %}
+
+              How it works (CX65 IOM): E2/V18 only runs when outdoor air is below **P57**. In normal heating it starts after the compressor has missed its target for **P40** minutes and ramps over **P41**; during defrost it comes on only if the inlet or outlet water drops below **P19**. Defaults are from the CX65 manual; **bold** = different on this unit. Read every 5 min from the register scan; nothing here writes to the heat pump.
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Status registers
+          - type: entities
+            entities:
+              - entity: sensor.cx50_c29
+                name: C29 outdoor fan relay (0 in defrost)
+              - entity: sensor.cx50_c16
+                name: C16 = P05 status (not a defrost flag - confirmed)
+              - entity: sensor.cx50_c39
+                name: C39 expansion valve 1 (steps)
+              - entity: sensor.cx50_c53_driver_max_hz
+                name: C53 driver allowed max Hz
+              - entity: sensor.cx50_c52_comp_shutdown_code
+                name: C52 compressor shut-down code
+              - entity: sensor.cx50_c51_driver_status
+                name: C51 driver status
+              - entity: sensor.cx50_c10_raw
+                name: C10 (CX65 high pressure, raw)
+              - entity: sensor.cx50_c11_raw
+                name: C11 (CX65 low pressure, raw)
+              - entity: sensor.heat_pump_defrost_count
+                name: Defrost count (all time)

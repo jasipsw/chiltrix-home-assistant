@@ -1,0 +1,315 @@
+{
+  "note": "Heat Pump dashboard test views removed 2026-11-26. To restore: Dashboard > edit > raw configuration editor, paste each view under views:.",
+  "views": [
+    {
+      "type": "sections",
+      "max_columns": 4,
+      "title": "TEST: Modbus",
+      "path": "modbus",
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "New section"
+            },
+            {
+              "type": "history-graph",
+              "entities": [
+                {
+                  "entity": "binary_sensor.cx_c30_electrical_valve_1"
+                },
+                {
+                  "entity": "binary_sensor.cx_c31_electrical_valve_2"
+                },
+                {
+                  "entity": "binary_sensor.cx_c31_electrical_valve_3"
+                },
+                {
+                  "entity": "binary_sensor.cx_c32_electrical_valve_4"
+                },
+                {
+                  "entity": "binary_sensor.cx_outlet_temp_over_heat_target"
+                },
+                {
+                  "entity": "binary_sensor.cx_dhw_mode"
+                },
+                {
+                  "entity": "sensor.cx50_c34"
+                }
+              ],
+              "title": "Electrical Valves",
+              "hours_to_show": 24,
+              "grid_options": {
+                "columns": "full"
+              }
+            }
+          ],
+          "column_span": 4
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "markdown",
+              "content": "| Addr | ID | Sensor Name | Entity ID | Description (IOM) | Value |\n|:-----|:-------|:-------------|:-----------|:-------------------|:-------|\n| **CX P-PARAMETERS** |\n| 140 | 0x8C | On-Off | `sensor.cx50_on_off` | Operating mode selection | {{ states('sensor.cx50_on_off') }} |\n| 141 | 0x8D | Operating Mode | `sensor.cx50_operating_mode` | Operating mode selection | {{ states('sensor.cx50_operating_mode') }} |\n| 142 | 0x8E | Cooling Target Temp | `sensor.cx50_cooling_target_temp_degc` | Cooling target temp| {{ states('sensor.cx50_cooling_target_temp_degc') }} \u00b0C |\n| 143 | 0x8F | Heating Target Temp | `sensor.cx50_heating_target_temp_c` | Heating target temp| {{ states('sensor.cx50_heating_target_temp_c') }} \u00b0C |\n| 144 | 0x90 | DHW Target Temp | `sensor.cx50_dhw_target_temp_c` | DHW target temp| {{ states('sensor.cx50_dhw_target_temp_c') }} \u00b0C |\n| 57 | P57 |  Antifreeze Temp | `sensor.cx50_p57_ac_eheater_activated_ambiant_temperature` | **P57** - AC e-heater activated ambient temp | {{ states('sensor.cx50_p57_ac_eheater_activated_ambiant_temperature') }} \u00b0C |\n| 59 | P59 |  Antifreeze Temp | `sensor.cx50_p59_ac_antifreeze_temperature` | **P59** - AC anti-freezing temperature| {{ states('sensor.cx50_p59_ac_antifreeze_temperature') }} \u00b0C |\n| 27 | P27 |  Max speed of compressor % | `sensor.cx50_p27_compressor_max_percent` | **P27** Max speed of compressor %55~100% | {{ states('sensor.cx50_p27_compressor_max_percent') }} % |\n| **CX C-PARAMETERS** |\n| 200 | C00 |  Water Inlet Temp | `sensor.cx50_c00_c` | **C00** - Water inlet temp| {{ states('sensor.cx50_c00_c') }} \u00b0C |\n| 201 | C01 |  Compressor Discharge | `sensor.cx50_c01_c` | **C01** - Compressor discharge temp (ain1)| {{ states('sensor.cx50_c01_c') }} \u00b0C |\n| 202 | C02 |  Ambient Temp | `sensor.cx50_c02_c` | **C02** -Water Inlet Temperature | {{ states('sensor.cx50_c02_c') }} \u00b0C |\n| 203 | C03 |  CX50 C03 | `sensor.cx50_c03_c` | **C03** - Suction temperature| {{ states('sensor.cx50_c03_c') }} \u00b0C|\n| 204 | C04 |  Plate heat exchanger inlet temperature | `sensor.cx50_c04_c` | **C04** - Plate heat exchanger inlet temperature| {{ states('sensor.cx50_c04_c') }} \u00b0C|\n| 205 | C05 |  CX50 Outlet Water | `sensor.cx50_c05_outlet_water_temp_c` | **C05** - Coil/outlet temp| {{ states('sensor.cx50_c05_outlet_water_temp_c') }} \u00b0C |\n| 206 | C06 |  Solar temperature | `sensor.cx50_c06_c` | **C06** - Solar temperature | {{ states('sensor.cx50_c06_c') }} \u00b0C |\n| 207 | C07 |  CX50 C07 | `sensor.cx50_c07` | **C07** | {{ states('sensor.cx50_c07') }}  |\n| 208 | C08 |  CX50 C08 | `sensor.cx50_c08` | **C08** | {{ states('sensor.cx50_c08') }}  |\n| 209 | C09 |  Compressor current value | `sensor.cx50_c09` | **C09** | {{ states('sensor.cx50_c09') }} A |\n| 213 | C13 |  Flow Rate LPM | `sensor.cx50_pump_flow_lpm` | Water flow rate (L/min\u00d710) | {{ states('sensor.cx50_pump_flow_lpm') }} L/min |\n| 213 | C13 |  Flow Rate GPM | `sensor.cx50_pump_flow_gpm` | Water flow rate (gal/min) | {{ states('sensor.cx50_pump_flow_gpm') }} gal/min |\n| 214 | C14 |  P03 Status | `sensor.cx50_c14` | **C14** - 1 Air source\uff1b0 Ground Source | {{ states('sensor.cx50_c14') }} |\n| 215 | C15 |  P04 Status | `sensor.cx50_c15` | **C15** - AC heating temp control method  | {{ states('sensor.cx50_c15') }} |\n| 216 | C16 |  P05 Status | `sensor.cx50_c16` | **C16** - Defrost method  | {{ states('sensor.cx50_c16') }} |\n| 217 | C17 |  P06 Status | `sensor.cx50_c17` | **C17** - Free cooling: (0: Valid\uff1b1: Invalid ) | {{ states('sensor.cx50_c17') }} |\n| 218 | C18 |  P07 Status | `sensor.cx50_c18` | **C18** - Frequency method | {{ states('sensor.cx50_c18') }} |\n| 219 | C19 |  P08 Status | `sensor.cx50_c19` | **C19** - DHW (0: Valid\uff1b1: Invalid )| {{ states('sensor.cx50_c19') }} |\n| 220 | C20 |  P09 Status | `sensor.cx50_c20` | **C20** - Heating (0: Valid\uff1b1: Invalid ) | {{ states('sensor.cx50_c20') }} |\n| 221 | C21 |  P10 Status | `sensor.cx50_c21` | **C21** - Cooling (0: Valid\uff1b1: Invalid| {{ states('sensor.cx50_c21') }} |\n| 222 | C22 |  high pressure switch status | `sensor.cx50_c22` | **C22** - 1\uff08on\uff09\uff1b0\uff08off\uff09 | {{ states('sensor.cx50_c22') }} |\n| 223 | C23 |  low pressure switch status | `sensor.cx50_c23` | **C23** - 1\uff08on\uff09\uff1b0\uff08off\uff09 | {{ states('sensor.cx50_c23') }} |\n| 224 | C24 |  inner water flow switch | `sensor.cx50_c24` | **C24** - 1\uff08on\uff09\uff1b0\uff08off\uff09 | {{ states('sensor.cx50_c24') }} |\n| 225 | C25 |  CX50 C25 | `sensor.cx50_c25` | **C25** - 1\uff08on\uff09\uff1b0\uff08off\uff09 | {{ states('sensor.cx50_c25') }} |\n| 226 | C26 |  CX50 C26 | `sensor.cx50_c26` | **C26** - Status value | {{ states('sensor.cx50_c26') }} |\n| 228 | C28 |  CX50 C28 | `sensor.cx50_c28` | **C28** - Status value | {{ states('sensor.cx50_c28') }} |\n| 229 | C29 |  CX50 C29 | `sensor.cx50_c29` | **C29** - Status value | {{ states('sensor.cx50_c29') }} |\n| 230 | C30 |  CX50 C30 | `sensor.cx50_c30` | **C30** - Status value | {{ states('sensor.cx50_c30') }} |\n| 231 | C31 |  CX50 C31 | `sensor.cx50_c31` | **C31** - Status value | {{ states('sensor.cx50_c31') }} |\n| 232 | C32 |  CX50 C32 | `sensor.cx50_c32` | **C32** - Status value | {{ states('sensor.cx50_c32') }} |\n| 233 | C33 |  CX50 C33 | `sensor.cx50_c33` | **C33** - Status value | {{ states('sensor.cx50_c33') }} |\n| 234 | C34 |  CX50 C34 | `sensor.cx50_c34` | **C34** - Status value | {{ states('sensor.cx50_c34') }} |\n| 235 | C35 |  CX50 C35 | `sensor.cx50_c35` | **C35** - Status value | {{ states('sensor.cx50_c35') }} |\n| 236 | C36 |  CX50 C36 | `sensor.cx50_c36` | **C36** - Status value | {{ states('sensor.cx50_c36') }} |\n| 237 | C37 |  CX50 C37 | `sensor.cx50_c37` | **C37** - Status value | {{ states('sensor.cx50_c37') }} |\n| 238 | C38 |  CX50 C38 | `sensor.cx50_c38` | **C38** - Status value | {{ states('sensor.cx50_c38') }} |\n| 239 | C39 |  CX50 C39 | `sensor.cx50_c39` | **C39** - Status value | {{ states('sensor.cx50_c39') }} |\n| 240 | C40 |  CX50 C40 | `sensor.cx50_c40` | **C40** - Status value | {{ states('sensor.cx50_c40') }} |\n| 241 | C41 |  CX50 C41 | `sensor.cx50_c41_c` | **C41** - Temperature| {{ states('sensor.cx50_c41_c') }} \u00b0C |\n| 242 | C42 |  CX50 C42 | `sensor.cx50_c42_c` | **C42** - Temperature| {{ states('sensor.cx50_c42_c') }} \u00b0C |\n| 243 | C43 |  CX50 C43 | `sensor.cx50_c43` | **C43** - Running returning lubrication oil function (1\uff1aOn\uff1b 0\uff1a Off) | {{ states('sensor.cx50_c43') }} |\n| 244 | C44 |  CX50 C44 Fan Type | `sensor.cx50_c44_fan_type` | **C44** - Fan type (fan type 0\uff1aAC fan\uff1b1\uff1aEC fan) | {{ states('sensor.cx50_c44_fan_type') }} |\n| 245 | C45 |  EC Fan Motor 1 Speed | `sensor.cx50_c45_ec_fan_motor_1_speed` | **C45** - EC fan motor 1 speed (EC fan motor 1 speed 0~3000) | {{ states('sensor.cx50_c45_ec_fan_motor_1_speed') }} |\n| 246 | C46 |  EC Fan Motor 2 Speed | `sensor.cx50_c46_ec_fan_motor_2_speed` | **C46** - EC fan motor 2 speed (EC fan motor 1 speed 0~3000) | {{ states('sensor.cx50_c46_ec_fan_motor_2_speed') }} |\n| 247 | C47 |  Manual Speed of the c4 water pump | `sensor.cx50_c47_pump_type` | **C47** - Manual Speed of the c4 water pump (0\uff1aAC WATER PUMP\uff1b1\uff1aEC WATER PUMP)  | {{ states('sensor.cx50_c47_pump_type') }} % |\n| 248 | C48 |  water pump1 speed | `sensor.cx50_c48_pump_speed_setting` | **C48** - water pump1 speed 1~10 (10 means 100%)| {{ states('sensor.cx50_c48_pump_speed_setting') }} % |\n| 249 | C49 |  water pump2 speed | `sensor.cx50_c49_pump2_speed` | **C49** - water pump1 speed 1~10 (10 means 100%) | {{ states('sensor.cx50_c49_pump2_speed') }} % |\n| 255 | C55 |  Input AC Voltage | `sensor.cx50_input_ac_voltage` | Input AC voltage (V) | {{ states('sensor.cx50_input_ac_voltage') }} V |\n| 256 | C56 |  Current Power | `sensor.heat_pump_electrical_power_input` | Current power consumption (W) | {{ states('sensor.heat_pump_electrical_power_input') }} W |\n| 256 | C56 |  Input AC Current | `sensor.cx50_input_ac_current` | Input AC current (A\u00d710) | {{ states('sensor.cx50_input_ac_current') }} A |\n| 257 | C57 |  Compressor Phase Current | `sensor.cx50_compressor_phase_current` | Compressor phase current (A\u00d710) | {{ states('sensor.cx50_compressor_phase_current') }} A |\n| 258 | C58 |  Bus Line Voltage | `sensor.cx50_bus_line_voltage` | DC bus voltage (V) | {{ states('sensor.cx50_bus_line_voltage') }} V |\n| 259 | C59 |  Fan shutdown Code | `sensor.cx50_c59_fan_shutdown_code` | **C59** Hexadecimal values| {{ states('sensor.cx50_c59_fan_shutdown_code') }} % |\n| 260 | C60 |  C60 IPM Temp | `sensor.cx50_c60_ipm_temp` | **C60** - IPM module temperature | {{ states('sensor.cx50_c60_ipm_temp') }} |\n| 261 | C61 |  C61 Total Runtime | `sensor.cx50_c61_compressor_total_running_time` | **C61** - Compressor total running time | {{ states('sensor.cx50_c61_compressor_total_running_time') }} |\n| 262 | C62 |  C62 E-Heater Power | `sensor.cx50_c62_e_heater_compensation_power` | **C62** - Electric heater compensation power | {{ states('sensor.cx50_c62_e_heater_compensation_power') }} |\n| 263 | C63 |  C63 DIN6 Switch | `sensor.cx50_c63_din6_ac_heating_mode_switch` | **C63** - DIN6 AC/heating mode switch 0=OPEN;1=CLOSE | {{ states('sensor.cx50_c63_din6_ac_heating_mode_switch') }} |\n| 264 | C64 |  C64 DIN7 Switch | `sensor.cx50_c64_din7_ac_cooling_mode_switch` | **C64** - DIN7 AC cooling mode switch 0=OPEN;1=CLOSE | {{ states('sensor.cx50_c64_din7_ac_cooling_mode_switch') }} |\n| 265 | C65 |  Target temperature of air conditioning heating | `sensor.heating_target_temperature` | **C65** Target temperature of air conditioning heating - 0~60\u2103 (value does not match the heating setpoint in use, which is register 143) | {{ states('sensor.heating_target_temperature') }} |\n| 266 | C66 |  Target temperature of DHW| `sensor.dhw_target_temperature` | **C66** Target temperature of DHW  20~70\u2103 (value does not match the DHW setpoint in use, which is register 144) | {{ states('sensor.dhw_target_temperature') }} |\n| 267 | C67 |  Target temperature of air conditioning cooling | `sensor.cooling_target_temperature` | **C67** - Target temperature of air conditioning cooling 5~60\u2103 (value does not match the cooling setpoint in use, which is register 142) | {{ states('sensor.cooling_target_temperature') }} |\n| 268 | C68 |  Indoor temperature | `sensor.cx50_c68` | **C68** - Indoor temperature (P119 must be 1) | {{ states('sensor.cx50_c68') }} |\n| 269 | C69 |  Indoor humidity | `sensor.cx50_c69` | **C69** - Indoor humidity (P119 must be 1) | {{ states('sensor.cx50_c69') }} |\n| 270 | C70 |  Indoor dew point temperature  | `sensor.cx50_c70` | **C70** - Indoor dew point temperature (P119 must be 1) | {{ states('sensor.cx50_c70') }} |\n| 283 | C33 |  CX50 C83 | `sensor.cx50_c83` | **C83** - Status value | {{ states('sensor.cx50_c83') }} |\n| 284 | C34 |  CX50 C84 | `sensor.cx50_c84` | **C84** - Status value | {{ states('sensor.cx50_c84') }} |\n| 285 | C35 |  CX50 C85 | `sensor.cx50_c85` | **C85** - Status value | {{ states('sensor.cx50_c85') }} |\n| 286 | C36 |  CX50 C86 | `sensor.cx50_c86` | **C86** - Status value | {{ states('sensor.cx50_c86') }} |\n| 287 | C87 |  CX50 C87 | `sensor.cx50_c87` | **C87** - Status value | {{ states('sensor.cx50_c87') }} |\n| 288 | C88 |  CX50 C88 | `sensor.cx50_c88` | **C88** - Status value | {{ states('sensor.cx50_c88') }} |\n| 289 | C89 |  CX50 C89 | `sensor.cx50_c89` | **C89** - Status value | {{ states('sensor.cx50_c89') }} |\n\n\n| **BINARY SENSORS & CONTROLS** |\n| 140 | 0x8C |  Power On/Off | `sensor.cx50_on_off` | Holding register: 1 = on, 0 = off (read only from HA) | {{ states('sensor.cx50_on_off') }} |\n| 0 | 0x00 |  Power Status | `binary_sensor.cx_power_status_2` | Power status readback | {{ states('binary_sensor.cx_power_status_2') }} |\n| 141 | 0x8D |  Operating Mode | `sensor.cx50_operating_mode` | Holding register mode code, decoded as {{ states('sensor.heat_pump_operating_mode') }} | {{ states('sensor.cx50_operating_mode') }} |\n| 1 | 0x01 |  Heating Mode | `binary_sensor.cx_heating_mode` | Heating mode active | {{ states('binary_sensor.cx_heating_mode') }} |\n| 142 | 0x8E |  Cooling Setpoint | `sensor.cx50_cooling_target_temp_degc` | Cooling target (\u00b0C) | {{ states('sensor.cx50_cooling_target_temp_degc') }} \u00b0C |\n| 143 | 0x8F |  Heating Setpoint | `sensor.cx50_heating_target_temp_c` | Heating target (\u00b0C) - the only parameter HA writes (heating advisor) | {{ states('sensor.cx50_heating_target_temp_c') }} \u00b0C |\n| 144 | 0x90 |  DHW Setpoint | `sensor.cx50_dhw_target_temp_c` | DHW target (\u00b0C) | {{ states('sensor.cx50_dhw_target_temp_c') }} \u00b0C |\n| 4 | 0x04 |  DHW Mode Active | `binary_sensor.cx_dhw_mode` | Domestic hot water mode | {{ states('binary_sensor.cx_dhw_mode') }} |\n| 5 | 0x05 |  Defrost Active | `binary_sensor.heat_pump_defrosting` | Defrost cycle running | {{ states('binary_sensor.heat_pump_defrosting') }} |\n| 6 | 0x06 |  Pump Enabled | `sensor.cx50_c34` | Circulation pump status | {{ states('sensor.cx50_c34') }} |\n| 244 | C44 | Error Code | `sensor.cx50_c84_fault_code` | **C44** - Active error code (0=No Error) | {{ states('sensor.cx50_c84_fault_code') }} |\n| 244 | C44 | Error Status | `binary_sensor.cx_error_status_2` | Error present flag | {{ states('binary_sensor.cx_error_status_2') }} |\n| 243 | C43 | Operating State | `sensor.heat_pump_operating_mode` | **C43** - Current state (0=Off, 1=Heat, 2=Cool, 3=Auto, 4=DHW, 5=Defrost, 6=Error) | {{ states('sensor.heat_pump_operating_mode') }} |\n\n",
+              "title": "MODBUS",
+              "grid_options": {
+                "columns": "full"
+              }
+            }
+          ],
+          "column_span": 4
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:auto-entities",
+              "filter": {
+                "include": [
+                  {
+                    "options": {},
+                    "entity_id": "/sensor.cx50_*/"
+                  }
+                ]
+              },
+              "card": {
+                "type": "custom:flex-table-card",
+                "title": "Chiltrix Modbus Entities (sensor.cx50_*)",
+                "clickable": true,
+                "columns": [
+                  {
+                    "data": "icon",
+                    "name": "icon"
+                  },
+                  {
+                    "data": "friendly_name",
+                    "name": "Friendly Name"
+                  },
+                  {
+                    "data": "object_id",
+                    "name": "entity_id"
+                  },
+                  {
+                    "data": "state",
+                    "name": "State"
+                  }
+                ]
+              },
+              "grid_options": {
+                "columns": "full"
+              }
+            }
+          ],
+          "column_span": 3
+        }
+      ],
+      "cards": []
+    },
+    {
+      "title": "TEST: DIN Switch Bits",
+      "path": "dev",
+      "cards": [
+        {
+          "type": "history-graph",
+          "entities": [
+            {
+              "entity": "sensor.hvac_temp_buffer_supply_from_heat_pump"
+            },
+            {
+              "entity": "sensor.hvac_temp_dhw_preheat_supply_from_heat_pump"
+            },
+            {
+              "entity": "sensor.main_supply_from_heat_pump"
+            }
+          ],
+          "title": "Tank Supply Temperatures",
+          "hours_to_show": 2
+        },
+        {
+          "type": "history-graph",
+          "entities": [
+            {
+              "entity": "binary_sensor.g2_valve_dhw_mode"
+            },
+            {
+              "entity": "binary_sensor.heat_pump_running"
+            }
+          ],
+          "title": "DHW Mode from Temp Delta",
+          "hours_to_show": 2
+        },
+        {
+          "type": "history-graph",
+          "title": "DIN7",
+          "entities": [
+            {
+              "entity": "binary_sensor.g2_valve_dhw_mode"
+            },
+            {
+              "entity": "binary_sensor.heat_pump_running"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_0"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_1"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_2"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_3"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_4"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_6"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_7"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_8"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_9"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_10"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_11"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_12"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_13"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_14"
+            },
+            {
+              "entity": "binary_sensor.din7_bit_15"
+            }
+          ],
+          "hours_to_show": 2
+        },
+        {
+          "type": "history-graph",
+          "title": "DIN6",
+          "entities": [
+            {
+              "entity": "binary_sensor.g2_valve_dhw_mode"
+            },
+            {
+              "entity": "binary_sensor.heat_pump_running"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_0"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_1"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_2"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_3"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_4"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_6"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_7"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_8"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_9"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_10"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_11"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_12"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_13"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_14"
+            },
+            {
+              "entity": "binary_sensor.din6_bit_15"
+            }
+          ],
+          "hours_to_show": 2
+        }
+      ],
+      "type": "sidebar"
+    },
+    {
+      "type": "sections",
+      "max_columns": 4,
+      "title": "test dhw mode",
+      "path": "test-dhw-mode",
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "New section"
+            },
+            {
+              "type": "history-graph",
+              "entities": [
+                {
+                  "entity": "binary_sensor.cx_running"
+                },
+                {
+                  "entity": "binary_sensor.cx_heating_mode"
+                },
+                {
+                  "entity": "binary_sensor.cx_dhw_mode"
+                },
+                {
+                  "entity": "binary_sensor.g2_valve_dhw_mode"
+                },
+                {
+                  "entity": "binary_sensor.cx_auxiliary_electric_heater"
+                },
+                {
+                  "entity": "sensor.heat_pump_outlet_temperature"
+                },
+                {
+                  "entity": "sensor.hvac_temp_dhw_preheat_supply_from_heat_pump"
+                },
+                {
+                  "entity": "sensor.hvac_temp_buffer_supply_from_heat_pump"
+                }
+              ],
+              "grid_options": {
+                "columns": "full"
+              },
+              "hours_to_show": 240
+            }
+          ],
+          "column_span": 4
+        }
+      ]
+    }
+  ]
+}

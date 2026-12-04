@@ -1,0 +1,165 @@
+# ==============================================================================
+# HEATING ADVISOR - RECOMMENDATION HISTORY  (added 2026-11-22)
+# ------------------------------------------------------------------------------
+# Follows each setpoint recommendation (event hsa_result from the advisor) through
+# its window and scores it when the window ends (or the next advice arrives):
+#   applied?   share of 15-min samples with the heat pump setpoint at the advice
+#   comfort    average / lowest indoor temperature (sensor.average_room_temperature)
+#              vs the advisor room target, and whether zones lost ground
+#   energy     heat pump + V18 kWh used in the window, cost at the IELP import rate,
+#              vs the advisor's own estimate
+#   heat       heat the floors drew (sensor.hvac_thermal_energy_used) vs the
+#              advisor's estimated heat need (added 2026-11-23)
+# A meter that is offline when a window opens is picked up at the next 15-min
+# tick; if it never comes back the window's kWh is left blank (added 2026-11-23).
+# daily: each night + following day pair scored together (sunset to sunset, about
+# 24 h). Heat is measured between the buffer and the floors, so the floors and the
+# house storing heat overnight and giving it back in the day (plus sun) make single
+# periods swing; a full day averages that out. daily_bias_pct = average estimate
+# error over the last 7 full days (+ = estimate high). Added 2026-11-23.
+# Event hsa_history_replace with data {entries: [...]} replaces the entry list
+# (for correcting a bad entry).
+#   outcome    plain-language verdict, including the likely impact when the
+#              advice was not applied
+# attributes: open = window in progress, entries = finished windows (newest first, last 20 - about 10 days; kept small
+# so the attributes stay under the recorder size limit)
+# ==============================================================================
+
+- triggers:
+    - trigger: event
+      event_type: hsa_result
+      event_data:
+        source: scheduled
+      id: new
+    # how the change was made: auto / tap / skipped / cancelled / undone (added 2026-11-22)
+    - trigger: event
+      event_type: hsa_apply_outcome
+      id: how
+    - trigger: time_pattern
+      minutes: "/15"
+      id: tick
+    - trigger: event
+      event_type: hsa_history_replace
+      id: replace
+  sensor:
+    - name: "Heating Advisor History"
+      unique_id: heating_advisor_history
+      icon: mdi:clipboard-text-clock
+      state: "{{ ((this.attributes.get('entries') or []) | count) }}"
+      attributes:
+        open: >
+          {% set o = this.attributes.get('open') %}
+          {% set sp = states('sensor.cx50_heating_target_temp_c') | float(0) | round(0) | int %}
+          {% set kwh = (states('sensor.cx50_heat_pump_consumption') | float + states('sensor.v18_aux_heater_energy') | float(0)) if has_value('sensor.cx50_heat_pump_consumption') else none %}
+          {% set heat = states('sensor.hvac_thermal_energy_used') | float(none) %}
+          {% set tin = states('sensor.average_room_temperature') | float(none) %}
+          {% set tout = states('sensor.heat_pump_ambient_temperature') | float(none) %}
+          {% if trigger.id == 'new' %}
+            {% set d = trigger.event.data %}
+            {% set rec = d.rec_c | int %}{% set cur = d.cur_c | int %}
+            {{ {
+              'start': now().isoformat(), 'end': d.w_end, 'period': d.period,
+              'advice': 'raise' if rec > cur else ('lower' if rec < cur else 'keep'),
+              'cur_c': cur, 'rec_c': rec,
+              'fc_t_out': d.t_out | float(none), 'fc_t_min': d.t_min | float(none),
+              'est_load_kwh': d.load | float(none), 'est_cost_cur': d.cost_cur | float(none), 'est_cost_rec': d.cost_rec | float(none),
+              'room': d.room | float(70),
+              'kwh0': kwh, 'heat0': heat, 'v18_0': states('sensor.v18_aux_heater_energy') | float(0),
+              'n': 1, 'at_rec': 1 if sp == rec else 0, 'min_to_rec': 0 if sp == rec else none,
+              'tin_sum': tin if tin is not none else 0, 'tin_n': 1 if tin is not none else 0, 'tin_min': tin,
+              'tout_sum': tout if tout is not none else 0, 'tout_n': 1 if tout is not none else 0,
+              'lg': is_state('binary_sensor.heating_losing_ground', 'on')
+            } }}
+          {% elif o and trigger.id == 'tick' and now() < as_datetime(o.end) %}
+            {% set at = sp == o.rec_c %}
+            {{ dict(o,
+                kwh0=o.kwh0 if o.kwh0 is not none else kwh,
+                heat0=o.get('heat0') if o.get('heat0') is not none else heat,
+                n=o.n + 1, at_rec=o.at_rec + (1 if at else 0),
+                min_to_rec=o.min_to_rec if o.min_to_rec is not none else (((now() - as_datetime(o.start)).total_seconds() / 60) | round(0) | int if at else none),
+                tin_sum=o.tin_sum + (tin if tin is not none else 0), tin_n=o.tin_n + (1 if tin is not none else 0),
+                tin_min=([o.tin_min, tin] | reject('none') | min) if (o.tin_min is not none or tin is not none) else none,
+                tout_sum=o.tout_sum + (tout if tout is not none else 0), tout_n=o.tout_n + (1 if tout is not none else 0),
+                lg=o.lg or is_state('binary_sensor.heating_losing_ground', 'on')) }}
+          {% elif o and trigger.id == 'how' %}
+            {{ dict(o, how=trigger.event.data.how, how_note=trigger.event.data.get('reason', '')) }}
+          {% elif o and trigger.id == 'tick' %}{{ none }}
+          {% else %}{{ o }}{% endif %}
+        daily: >
+          {% set e = this.attributes.get('entries') or [] %}
+          {% set ns = namespace(out=[]) %}
+          {% for i in range([e | count - 1, 0] | max) %}
+            {% set d = e[i] %}{% set n = e[i + 1] %}
+            {% if d.period == 'day' and n.period == 'night'
+               and d.heat_kwh is number and n.heat_kwh is number
+               and d.est_load_kwh is number and n.est_load_kwh is number
+               and (as_datetime(d.start) - as_datetime(n.end)).total_seconds() | abs < 3600 %}
+              {% set est = d.est_load_kwh + n.est_load_kwh %}
+              {% set act = d.heat_kwh + n.heat_kwh %}
+              {% set hd = (as_datetime(d.end) - as_datetime(d.start)).total_seconds() / 3600 %}
+              {% set hn = (as_datetime(n.end) - as_datetime(n.start)).total_seconds() / 3600 %}
+              {% set tout = ((d.tout_avg * hd + n.tout_avg * hn) / (hd + hn)) | round(1) if d.tout_avg is number and n.tout_avg is number and hd + hn > 0 else none %}
+              {% set ns.out = ns.out + [{
+                'date': (as_datetime(d.start) | as_local).strftime('%Y-%m-%d'),
+                'hours': (hd + hn) | round(1),
+                'est_kwh': est | round(1), 'heat_kwh': act | round(1),
+                'err_pct': ((est - act) / act * 100) | round(0) | int if act > 0 else none,
+                'tout_avg': tout,
+                'kwh': (d.kwh + n.kwh) | round(2) if d.kwh is number and n.kwh is number else none,
+                'cost': (d.cost + n.cost) | round(2) if d.cost is number and n.cost is number else none,
+                'comfort_ok': d.comfort_ok and n.comfort_ok
+              }] %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.out[:10] }}
+        daily_bias_pct: >
+          {% set errs = (this.attributes.get('daily') or [])[:7] | map(attribute='err_pct') | select('number') | list %}
+          {{ (errs | sum / errs | count) | round(0) | int if errs else none }}
+        entries: >
+          {% set entries = this.attributes.get('entries') or [] %}
+          {% set o = this.attributes.get('open') %}
+          {% if trigger.id == 'replace' %}
+            {{ (trigger.event.data.entries or [])[:20] }}
+          {% elif o and trigger.id != 'how' and (trigger.id == 'new' or now() >= as_datetime(o.end)) %}
+            {% set kwh = (states('sensor.cx50_heat_pump_consumption') | float + states('sensor.v18_aux_heater_energy') | float(0)) if has_value('sensor.cx50_heat_pump_consumption') else none %}
+            {% set heat = states('sensor.hvac_thermal_energy_used') | float(none) %}
+            {% set rate = states('sensor.ielp_import_rate') | float(0.2319) %}
+            {% set used = ([kwh - o.kwh0, 0] | max) if kwh is not none and o.kwh0 is not none and o.kwh0 > 0 else none %}
+            {% set heat_used = ([heat - o.heat0, 0] | max) if heat is not none and o.get('heat0') is not none else none %}
+            {% set v18 = [states('sensor.v18_aux_heater_energy') | float(0) - o.v18_0, 0] | max %}
+            {% set frac = o.at_rec / o.n if o.n else 0 %}
+            {% set tin_avg = (o.tin_sum / o.tin_n) | round(1) if o.tin_n else none %}
+            {% set tout_avg = (o.tout_sum / o.tout_n) | round(1) if o.tout_n else none %}
+            {% set comfort_ok = (o.tin_min is none or o.tin_min >= o.room - 1) and not o.lg %}
+            {% if o.advice == 'keep' %}{% set applied = 'yes' if frac >= 0.5 else 'changed' %}
+            {% else %}{% set applied = 'yes' if frac >= 0.5 else ('partly' if frac > 0 else 'no') %}{% endif %}
+            {% set est = o.est_cost_rec if applied == 'yes' else o.est_cost_cur %}
+            {% set cost = (used * rate) | round(2) if used is not none else none %}
+            {% set short = 'comfort fell short (low ' ~ (o.tin_min | round(1)) ~ ' °F' ~ (', zones losing ground' if o.lg else '') ~ ')' if o.tin_min is not none else 'zones lost ground' %}
+            {% set how = o.get('how') %}
+            {% set na = 'Skipped' if how == 'skipped' else ('Cancelled' if how == 'cancelled' else ('Undone' if how == 'undone' else 'Not applied')) %}
+            {% if applied == 'yes' %}
+              {% set outcome = ('Worked - comfortable' if comfort_ok else 'Applied, but ' ~ short) %}
+            {% elif o.advice == 'lower' %}
+              {% set outcome = (na ~ ' - comfortable anyway; missed about $' ~ ('%.2f' % ([o.est_cost_cur - o.est_cost_rec, 0] | max)) ~ ' savings') if comfort_ok else (na ~ ' - and ' ~ short) %}
+            {% elif o.advice == 'raise' %}
+              {% set outcome = (na ~ ' - comfort held, so the raise was not needed') if comfort_ok else (na ~ ' - ' ~ short ~ '; the raise was needed') %}
+            {% else %}
+              {% set outcome = ('Setpoint changed from the advice - comfortable' if comfort_ok else 'Setpoint changed from the advice - ' ~ short) %}
+            {% endif %}
+            {% set closed = {
+              'start': o.start, 'end': now().isoformat(), 'planned_end': o.end, 'period': o.period,
+              'advice': o.advice, 'cur_c': o.cur_c, 'rec_c': o.rec_c,
+              'applied': applied, 'pct_at_rec': (frac * 100) | round(0) | int, 'min_to_rec': o.min_to_rec,
+              'tin_avg': tin_avg, 'tin_min': o.tin_min, 'room': o.room, 'losing_ground': o.lg, 'comfort_ok': comfort_ok,
+              'tout_avg': tout_avg, 'fc_t_out': o.fc_t_out,
+              'kwh': used | round(2) if used is not none else none,
+              'heat_kwh': heat_used | round(1) if heat_used is not none else none, 'est_load_kwh': o.est_load_kwh,
+              'v18_kwh': v18 | round(2), 'cost': cost, 'est_cost': est,
+              'est_saving': ([o.est_cost_cur - o.est_cost_rec, 0] | max) | round(2) if o.est_cost_cur is not none and o.est_cost_rec is not none else none,
+              'cut_short': trigger.id == 'new',
+              'how': how, 'how_note': o.get('how_note'),
+              'outcome': outcome
+            } %}
+            {{ ([closed] + entries)[:20] }}
+          {% else %}{{ entries }}{% endif %}

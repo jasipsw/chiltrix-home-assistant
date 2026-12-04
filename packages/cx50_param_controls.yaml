@@ -1,0 +1,280 @@
+# ==============================================================================
+# CX50 DEFROST AND AUX-HEAT PARAMETER CONTROLS  (added 2026-11-26)
+# ------------------------------------------------------------------------------
+# Dashboard: Heat Pump > P-Parameters ("Defrost controls" / "Aux heat" panels).
+#
+# Nine CX50 P-parameters can be written from the dashboard:
+#   Defrost:  P35 defrost start coil temp, P39 air-coil difference,
+#             P45 allowed defrost coil temp
+#   Aux heat: P57 E2 activation ambient, P40 E2 start delay,
+#             P41 SSR ramp rate, P19 E2-during-defrost water temp
+#   Tuning:   P12 restart hysteresis, P53 C4 pump minimum speed (added
+#             2026-11-26; these use the existing sliders
+#             input_number.cx50_p12_temp_hysteresis / cx50_p53_pump_min_speed,
+#             which replace the old write-on-slide automation)
+#
+# Protection:
+# * Nothing is written when a slider moves. Writes happen only from the
+#   "Write" buttons (scripts below), and only while the unlock switch is on.
+# * The unlock switch starts OFF after every restart and turns itself off
+#   again after a write, or after 10 minutes.
+# * Only parameters whose slider differs from the value read from the unit
+#   are written. Slider ranges are narrower than the manual ranges.
+# * While locked, sliders follow the value read from the unit, so they
+#   always show what the controller has.
+# * Every write is logged (logbook) and sent to the phone, old -> new value.
+#
+# Register = P number (holding, int16, slave 1 on hub "cx50"). The same mapping is
+# used for the existing P12/P53 slider writes. Negative values are written in
+# two's complement (e.g. -1 -> 65535).
+# ==============================================================================
+
+input_boolean:
+  cx50_param_write_unlock:
+    name: "CX50 parameter writes unlocked"
+    icon: mdi:lock-open-alert
+    initial: false
+
+input_number:
+  cx50_set_p35:
+    name: "P35 defrost start coil temp"
+    min: -5
+    max: 3
+    step: 1
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:snowflake-thermometer
+  cx50_set_p39:
+    name: "P39 defrost air-coil difference"
+    min: 4
+    max: 14
+    step: 1
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:thermometer-minus
+  cx50_set_p45:
+    name: "P45 allowed defrost coil temp"
+    min: -10
+    max: 0
+    step: 1
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:snowflake-thermometer
+  cx50_set_p57:
+    name: "P57 E2 (V18) allowed below ambient"
+    min: -10
+    max: 5
+    step: 1
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:thermometer-low
+  cx50_set_p40:
+    name: "P40 E2 (V18) start delay"
+    min: 5
+    max: 30
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-sand
+  cx50_set_p41:
+    name: "P41 E2 (V18) ramp-up"
+    min: 1
+    max: 20
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:stairs-up
+  cx50_set_p19:
+    name: "P19 E2 blocked in defrost while water above"
+    min: 10
+    max: 35
+    step: 1
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:water-thermometer
+
+script:
+  cx50_write_defrost_params:
+    alias: "CX50 write defrost parameters (P35, P39, P45)"
+    icon: mdi:content-save-cog
+    mode: single
+    sequence:
+      - action: script.cx50_write_params
+        data:
+          group: "Defrost"
+          params: [35, 39, 45]
+
+  cx50_write_aux_params:
+    alias: "CX50 write aux heat parameters (P57, P40, P41, P19)"
+    icon: mdi:content-save-cog
+    mode: single
+    sequence:
+      - action: script.cx50_write_params
+        data:
+          group: "Aux heat"
+          params: [57, 40, 41, 19]
+
+  cx50_write_tuning_params:
+    alias: "CX50 write tuning parameters (P12, P53)"
+    icon: mdi:content-save-cog
+    mode: single
+    sequence:
+      - action: script.cx50_write_params
+        data:
+          group: "Tuning"
+          params: [12, 53]
+
+  cx50_write_params:
+    alias: "CX50 write changed parameters (internal)"
+    mode: queued
+    fields:
+      group:
+        description: "Label for the log/notification"
+      params:
+        description: "List of P numbers to check and write"
+    sequence:
+      - if:
+          - condition: state
+            entity_id: input_boolean.cx50_param_write_unlock
+            state: "off"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: cx50_param_write_locked
+              title: "CX50 parameters not written"
+              message: "Turn on **CX50 parameter writes unlocked** first, then press Write again."
+          - stop: "Locked"
+      - variables:
+          smap:
+            12: input_number.cx50_p12_temp_hysteresis
+            53: input_number.cx50_p53_pump_min_speed
+          changes: >-
+            {% set ns = namespace(c=[]) %}
+            {% for p in params %}
+              {% set unit = states('sensor.cx50_reg_scan_000_' ~ p) %}
+              {% set want = states(smap.get(p, 'input_number.cx50_set_p' ~ p)) %}
+              {% if unit | is_number and want | is_number and (want | float) | int != (unit | float) | int %}
+                {% set ns.c = ns.c + [{'p': p, 'old': (unit | float) | int, 'new': (want | float) | int}] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.c }}
+      - if:
+          - condition: template
+            value_template: "{{ changes | count == 0 }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: cx50_param_write_none
+              title: "CX50 {{ group }}: nothing to write"
+              message: "All sliders already match the values read from the unit."
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.cx50_param_write_unlock
+          - stop: "No changes"
+      - repeat:
+          for_each: "{{ changes }}"
+          sequence:
+            - action: modbus.write_register
+              data:
+                hub: cx50
+                slave: 1
+                address: "{{ repeat.item.p }}"
+                value: "{{ repeat.item.new if repeat.item.new >= 0 else repeat.item.new + 65536 }}"
+            - delay:
+                seconds: 2
+      - delay:
+          seconds: 3
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.cx50_reg_scan_000
+      - delay:
+          seconds: 5
+      - variables:
+          summary: >-
+            {% set ns = namespace(s=[]) %}
+            {% for c in changes %}
+              {% set now = states('sensor.cx50_reg_scan_000_' ~ c.p) %}
+              {% set ok = now | is_number and (now | float) | int == c.new %}
+              {% set ns.s = ns.s + ['P' ~ c.p ~ ' ' ~ c.old ~ ' → ' ~ c.new ~ ('' if ok else ' (unit reads ' ~ now ~ ', NOT CONFIRMED)')] %}
+            {% endfor %}
+            {{ ns.s | join(', ') }}
+      - action: logbook.log
+        data:
+          name: "CX50 parameters"
+          message: "{{ group }} written from dashboard: {{ summary }}"
+          entity_id: input_boolean.cx50_param_write_unlock
+      - action: notify.mobile_app_pixel_10_pro_xl
+        data:
+          title: "CX50 {{ group }} settings changed"
+          message: "{{ summary }}"
+          data:
+            tag: cx50_param_write
+            clickAction: /heat-pump/p-parameters
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cx50_param_write_unlock
+
+automation:
+  - id: cx50_param_sliders_follow_unit
+    alias: "CX50 parameter sliders follow the unit while locked"
+    description: "While writes are locked, keep each slider equal to the value read from the CX50. (added 2026-11-26)"
+    mode: queued
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: input_boolean.cx50_param_write_unlock
+        to: "off"
+      - trigger: state
+        entity_id:
+          - sensor.cx50_reg_scan_000_35
+          - sensor.cx50_reg_scan_000_39
+          - sensor.cx50_reg_scan_000_45
+          - sensor.cx50_reg_scan_000_57
+          - sensor.cx50_reg_scan_000_40
+          - sensor.cx50_reg_scan_000_41
+          - sensor.cx50_reg_scan_000_19
+          - sensor.cx50_reg_scan_000_12
+          - sensor.cx50_reg_scan_000_53
+    conditions:
+      - condition: state
+        entity_id: input_boolean.cx50_param_write_unlock
+        state: "off"
+    actions:
+      - delay:
+          seconds: 2
+      - variables:
+          smap:
+            12: input_number.cx50_p12_temp_hysteresis
+            53: input_number.cx50_p53_pump_min_speed
+      - repeat:
+          for_each: [35, 39, 45, 57, 40, 41, 19, 12, 53]
+          sequence:
+            - if:
+                - condition: template
+                  value_template: >-
+                    {% set u = states('sensor.cx50_reg_scan_000_' ~ repeat.item) %}
+                    {% set e = smap.get(repeat.item, 'input_number.cx50_set_p' ~ repeat.item) %}
+                    {{ u | is_number and (u | float) >= state_attr(e, 'min') | float(-99)
+                       and (u | float) <= state_attr(e, 'max') | float(99)
+                       and (u | float) != states(e) | float(-999) }}
+              then:
+                - action: input_number.set_value
+                  target:
+                    entity_id: "{{ smap.get(repeat.item, 'input_number.cx50_set_p' ~ repeat.item) }}"
+                  data:
+                    value: "{{ states('sensor.cx50_reg_scan_000_' ~ repeat.item) | float }}"
+
+  - id: cx50_param_write_auto_lock
+    alias: "CX50 parameter writes re-lock after 10 minutes"
+    description: "Turns the unlock switch back off if left on. (added 2026-11-26)"
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.cx50_param_write_unlock
+        to: "on"
+        for:
+          minutes: 10
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cx50_param_write_unlock

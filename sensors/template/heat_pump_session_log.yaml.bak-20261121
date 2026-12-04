@@ -1,0 +1,407 @@
+# ============================================================================
+# Heat Pump Session Log
+# ----------------------------------------------------------------------------
+# One row per heat pump "session": from off (no heat) -> running -> off again.
+# Defrost dropouts are merged: a session only ends after 3 minutes off, and an
+# "on" while a session is still open is ignored.
+#
+# Per session (newest first, last 100 kept in attribute "sessions"):
+#   start / end / seconds / minutes
+#   ambient_f     time-weighted average ambient temperature (°F)
+#   heat_kwh      heat delivered by the heat pump (CX50 inlet/outlet + flow)
+#   elec_kwh      whole-unit electricity, Leviton breaker (compressor, pump,
+#                 fan, controls)
+#   cx50_kwh      CX50-reported compressor drive input (C56 x C55), reference
+#   v18_kwh       V18 auxiliary heater electricity (Leviton breaker)
+#   cop           heat_kwh / elec_kwh                    (heat pump only)
+#   sys_cop       (heat_kwh + v18_kwh) / (elec_kwh + v18_kwh)
+#                 V18 heat counted at COP 1; the V18 is downstream of the CX50
+#                 outlet sensor so its heat is not in heat_kwh.
+#   defrosts      number of defrost cycles in the session
+#   defrost_kwh   heat pulled back out of the water loop during defrosts
+#   min_supply_f  lowest buffer supply-to-load temperature during the session
+#   avg_hz/max_hz compressor frequency while running (30 s samples, Hz > 0)
+#   avg_lwt_f     average CX50 outlet (leaving water) temp while running (°F)
+#   avg_fan_rpm   average EC fan 1 speed while running
+#   defrost_at    minutes after session start at which each defrost began
+#   p27_pct       P27 compressor max % at session start
+#   avg_pump/min_pump  C48 pump speed setting while running (30 s samples)
+#   avg_flow_lpm/min_flow_lpm  CX50 flow while running (L/min)
+#   p53_pct / p12_c  P53 pump min speed / P12 hysteresis at session start
+#   off_before_min minutes since the previous session ended
+#
+# State = heat-pump-only COP of the most recent session. Restored on restart.
+# ============================================================================
+- trigger:
+    - platform: state
+      entity_id: binary_sensor.heat_pump_running
+      to: "on"
+      id: start
+    - platform: state
+      entity_id: binary_sensor.heat_pump_running
+      from: "on"
+      to: "off"
+      for: "00:03:00"
+      id: stop
+    - platform: state
+      entity_id: binary_sensor.heat_pump_running
+      from: "on"
+      to: "off"
+      id: "off"
+  sensor:
+    - name: "Heat Pump Session Log"
+      unique_id: heat_pump_session_log
+      icon: mdi:history
+      state: >
+        {% set s = this.attributes.get('sessions', []) %}
+        {{ s[0].cop if s and s[0].cop is not none else 'unknown' }}
+      attributes:
+        open: >
+          {% if trigger.id == 'start' %}true{% elif trigger.id == 'stop' %}false{% else %}{{ (this.attributes.get('open', false) in [true, 'True', 'true']) }}{% endif %}
+        start_time: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ now().isoformat() }}
+          {% else %}{{ this.attributes.get('start_time') }}{% endif %}
+        start_heat: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.heat_pump_output_power_interval_kwh') | float(0) }}
+          {% else %}{{ this.attributes.get('start_heat') }}{% endif %}
+        start_elec: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.cx50_heat_pump_consumption') | float(0) }}
+          {% else %}{{ this.attributes.get('start_elec') }}{% endif %}
+        start_cx50: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.heat_pump_input_power_interval_kwh') | float(0) }}
+          {% else %}{{ this.attributes.get('start_cx50') }}{% endif %}
+        start_v18: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.v18_aux_heater_energy') | float(0) }}
+          {% else %}{{ this.attributes.get('start_v18') }}{% endif %}
+        start_amb: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.heat_pump_ambient_degree_hours') | float(0) }}
+          {% else %}{{ this.attributes.get('start_amb') }}{% endif %}
+        start_defrosts: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.heat_pump_defrost_count') | float(0) }}
+          {% else %}{{ this.attributes.get('start_defrosts') }}{% endif %}
+        start_defrost_kwh: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.heat_pump_defrost_heat_draw_energy') | float(0) }}
+          {% else %}{{ this.attributes.get('start_defrost_kwh') }}{% endif %}
+        start_p27: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.cx50_p27_compressor_max_percent') | int(none) }}
+          {% else %}{{ this.attributes.get('start_p27') }}{% endif %}
+        start_p53: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.cx50_reg_scan_000_53') | int(none) }}
+          {% else %}{{ this.attributes.get('start_p53') }}{% endif %}
+        start_p12: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{{ states('sensor.cx50_reg_scan_000_12') | int(none) }}
+          {% else %}{{ this.attributes.get('start_p12') }}{% endif %}
+        start_house_sup: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_house_sup') }}{% endif %}
+        start_inlet: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = states('sensor.heat_pump_inlet_temperature') | float(none) %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_inlet') }}{% endif %}
+        start_buf_upper: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = states('sensor.hvac_temp_buffer_thermowell_upper') | float(none) %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_buf_upper') }}{% endif %}
+        start_zones: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = states.sensor | selectattr('entity_id', 'search', '_demands$') | selectattr('state', 'search', 'Heating: on') | list | count %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_zones') }}{% endif %}
+        start_off_min_sup: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = state_attr('sensor.heat_pump_off_period_stats', 'min_sup') %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_off_min_sup') }}{% endif %}
+        start_off_below: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = state_attr('sensor.heat_pump_off_period_stats', 'below_min') %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_off_below') }}{% endif %}
+        start_off_zone_min: >
+          {% if trigger.id == 'start' and not (this.attributes.get('open', false) in [true, 'True', 'true']) %}{% set v = state_attr('sensor.heat_pump_off_period_stats', 'zone_min') %}{{ v | round(1) if v is number else v }}
+          {% else %}{{ this.attributes.get('start_off_zone_min') }}{% endif %}
+        end_house_sup: >
+          {% if trigger.id == 'off' %}{% set v = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}{{ v | round(1) if v is not none else none }}
+          {% else %}{{ this.attributes.get('end_house_sup') }}{% endif %}
+        end_inlet: >
+          {% if trigger.id == 'off' %}{% set v = states('sensor.heat_pump_inlet_temperature') | float(none) %}{{ v | round(1) if v is not none else none }}
+          {% else %}{{ this.attributes.get('end_inlet') }}{% endif %}
+        sessions: >
+          {% set s = this.attributes.get('sessions', []) %}
+          {% if trigger.id == 'stop' and (this.attributes.get('open', false) in [true, 'True', 'true']) and this.attributes.get('start_time') %}
+            {% set start = as_datetime(this.attributes.start_time) %}
+            {% set end = trigger.to_state.last_changed %}
+            {% set run_s = (end - start).total_seconds() %}
+            {% set span_h = (now() - start).total_seconds() / 3600 %}
+            {% set heat = (states('sensor.heat_pump_output_power_interval_kwh') | float(0) - this.attributes.get('start_heat', 0) | float(0)) %}
+            {% set elec = (states('sensor.cx50_heat_pump_consumption') | float(0) - this.attributes.get('start_elec', 0) | float(0)) %}
+            {% set cx50 = (states('sensor.heat_pump_input_power_interval_kwh') | float(0) - this.attributes.get('start_cx50', 0) | float(0)) %}
+            {% set v18 = [(states('sensor.v18_aux_heater_energy') | float(0) - this.attributes.get('start_v18', 0) | float(0)), 0] | max %}
+            {% set amb = (states('sensor.heat_pump_ambient_degree_hours') | float(0) - this.attributes.get('start_amb', 0) | float(0)) / span_h if span_h > 0 else none %}
+            {% set defrosts = (states('sensor.heat_pump_defrost_count') | float(0) - this.attributes.get('start_defrosts', 0) | float(0)) | int(0) %}
+            {% set defrost_kwh = (states('sensor.heat_pump_defrost_heat_draw_energy') | float(0) - this.attributes.get('start_defrost_kwh', 0) | float(0)) %}
+            {% set min_sup = states('sensor.heat_pump_session_min_supply') | float(none) %}
+            {% set ss = 'sensor.heat_pump_session_stats' %}
+            {% set ss_ok = state_attr(ss, 'session_start') == this.attributes.get('start_time') %}
+            {% set n_on = state_attr(ss, 'n_on') | int(0) if ss_ok else 0 %}
+            {% set prev_end = as_datetime(s[0].end) if s and s[0].end is defined else none %}
+            {% set row = {
+              'start': start.isoformat(),
+              'end': end.isoformat(),
+              'seconds': run_s | round(0) | int,
+              'minutes': (run_s / 60) | round(0) | int,
+              'ambient_f': amb | round(1) if amb is not none else none,
+              'heat_kwh': heat | round(3),
+              'elec_kwh': elec | round(3),
+              'cx50_kwh': cx50 | round(3),
+              'v18_kwh': v18 | round(3),
+              'cop': (heat / elec) | round(2) if elec > 0.01 else none,
+              'sys_cop': ((heat + v18) / (elec + v18)) | round(2) if (elec + v18) > 0.01 else none,
+              'defrosts': defrosts,
+              'defrost_kwh': defrost_kwh | round(3),
+              'min_supply_f': min_sup | round(1) if min_sup is not none else none,
+              'avg_hz': (state_attr(ss, 'hz_sum') | float(0) / n_on) | round(1) if n_on > 0 else none,
+              'max_hz': state_attr(ss, 'hz_max') | float(none) if n_on > 0 else none,
+              'avg_lwt_f': ((state_attr(ss, 'lwt_sum') | float(0) / n_on) * 9 / 5 + 32) | round(1) if n_on > 0 else none,
+              'avg_fan_rpm': (state_attr(ss, 'fan_sum') | float(0) / n_on) | round(0) | int if n_on > 0 else none,
+              'avg_pump': (state_attr(ss, 'pump_sum') | float(0) / n_on) | round(1) if n_on > 0 else none,
+              'min_pump': state_attr(ss, 'pump_min') | float(none) if n_on > 0 and (state_attr(ss, 'pump_min') | float(999)) < 999 else none,
+              'avg_flow_lpm': (state_attr(ss, 'flow_sum') | float(0) / n_on) | round(1) if n_on > 0 else none,
+              'min_flow_lpm': state_attr(ss, 'flow_min') | float(none) if n_on > 0 and (state_attr(ss, 'flow_min') | float(999)) < 999 else none,
+              'p53_pct': this.attributes.get('start_p53'),
+              'p12_c': this.attributes.get('start_p12'),
+              'defrost_at': (state_attr(ss, 'defrost_at') or []) if ss_ok else [],
+              'p27_pct': this.attributes.get('start_p27'),
+              'off_before_min': ((start - prev_end).total_seconds() / 60) | round(0) | int if prev_end is not none else none,
+              'start_sup_f': this.attributes.get('start_house_sup'),
+              'start_inlet_f': this.attributes.get('start_inlet'),
+              'start_buf_f': this.attributes.get('start_buf_upper'),
+              'start_zones': this.attributes.get('start_zones'),
+              'end_sup_f': this.attributes.get('end_house_sup'),
+              'end_inlet_f': this.attributes.get('end_inlet'),
+              'off_min_sup_f': this.attributes.get('start_off_min_sup'),
+              'off_below_min': this.attributes.get('start_off_below'),
+              'off_zone_min': this.attributes.get('start_off_zone_min')
+            } %}
+            {{ ([row] + s)[:100] }}
+          {% else %}
+            {{ s }}
+          {% endif %}
+
+# On while a session is open (stays on through defrost dropouts).
+# Used by the "Heat Pump Daily Cycle Count" history_stats sensor.
+- binary_sensor:
+    - name: "Heat Pump Session Active"
+      unique_id: heat_pump_session_active
+      device_class: running
+      icon: mdi:heat-pump-outline
+      state: >
+        {{ state_attr('sensor.heat_pump_session_log', 'open') in [true, 'True', 'true'] }}
+
+# ----------------------------------------------------------------------------
+# Defrost tracking
+# During defrost the CX50 reverses and pulls heat out of the water loop, so its
+# measured thermal output goes negative.
+# ----------------------------------------------------------------------------
+- binary_sensor:
+    - name: "Heat Pump Defrosting"
+      unique_id: heat_pump_defrosting
+      icon: mdi:snowflake-melt
+      delay_on: "00:00:20"
+      delay_off: "00:01:00"
+      state: >
+        {# Real reverse-cycle defrost pulls -4 to -13 kW. With the compressor off the
+           loop reads -300 to -923 W (idle flow x small dT), which falsely tripped the
+           old -300 W threshold right before most starts. #}
+        {{ states('sensor.heat_pump_thermal_power_output') | float(0) < -1500 }}
+
+- sensor:
+    # Heat being pulled from the water loop (W). Integrated in legacy_sensors.yaml
+    - name: "Heat Pump Defrost Heat Draw"
+      unique_id: heat_pump_defrost_heat_draw
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:snowflake-thermometer
+      state: >
+        {% set w = states('sensor.heat_pump_thermal_power_output') | float(0) %}
+        {{ (-w) | round(0) if (w < -1500 or (w < -300 and is_state('binary_sensor.heat_pump_defrosting', 'on'))) else 0 }}
+      availability: >
+        {{ has_value('sensor.heat_pump_thermal_power_output') }}
+
+- trigger:
+    - platform: state
+      entity_id: binary_sensor.heat_pump_defrosting
+      from: "off"
+      to: "on"
+  sensor:
+    - name: "Heat Pump Defrost Count"
+      unique_id: heat_pump_defrost_count
+      state_class: total_increasing
+      icon: mdi:counter
+      state: >
+        {{ (this.state | int(0)) + 1 }}
+
+# Lowest buffer supply-to-load temperature during the current/last session
+- trigger:
+    - platform: state
+      entity_id: sensor.heat_pump_session_log
+      attribute: start_time
+      id: reset
+    - platform: state
+      entity_id: sensor.hvac_temp_buffer_supply_to_load
+      id: temp
+  sensor:
+    - name: "Heat Pump Session Min Supply"
+      unique_id: heat_pump_session_min_supply
+      unit_of_measurement: "°F"
+      device_class: temperature
+      icon: mdi:thermometer-chevron-down
+      state: >
+        {% set t = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}
+        {% set open = state_attr('sensor.heat_pump_session_log', 'open') in [true, 'True', 'true'] %}
+        {% set prev = this.state | float(none) %}
+        {% if trigger.id == 'reset' %}
+          {{ t if t is not none else prev }}
+        {% elif open and t is not none and (prev is none or t < prev) %}
+          {{ t }}
+        {% else %}
+          {{ prev if prev is not none else t }}
+        {% endif %}
+
+# ----------------------------------------------------------------------------
+# Per-session running stats, read by the session log when a session closes.
+# Samples every 30 s while a session is open; Hz / LWT / fan are averaged over
+# samples with the compressor running. Resets when a new session starts.
+# ----------------------------------------------------------------------------
+- trigger:
+    - platform: time_pattern
+      seconds: "/30"
+      id: sample
+    - platform: state
+      entity_id: binary_sensor.heat_pump_defrosting
+      from: "off"
+      to: "on"
+      id: defrost
+  sensor:
+    - name: "Heat Pump Session Stats"
+      unique_id: heat_pump_session_stats
+      icon: mdi:chart-box-outline
+      state: >
+        {{ this.attributes.get('n_on', 0) }}
+      attributes:
+        session_start: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% if state_attr(lg, 'open') in [true, 'True', 'true'] %}{{ state_attr(lg, 'start_time') }}
+          {% else %}{{ this.attributes.get('session_start') }}{% endif %}
+        n_on: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set v = this.attributes.get('n_on', 0) | int(0) if same else 0 %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {{ v + 1 if (open and trigger.id == 'sample' and hz > 0) else v }}
+        hz_sum: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set v = this.attributes.get('hz_sum', 0) | float(0) if same else 0 %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {{ (v + hz) | round(1) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        hz_max: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set v = this.attributes.get('hz_max', 0) | float(0) if same else 0 %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {{ [v, hz] | max if (open and trigger.id == 'sample') else v }}
+        lwt_sum: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set v = this.attributes.get('lwt_sum', 0) | float(0) if same else 0 %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {{ (v + states('sensor.cx50_outlet_water_temp_c') | float(0)) | round(1) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        fan_sum: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set v = this.attributes.get('fan_sum', 0) | float(0) if same else 0 %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {{ (v + states('sensor.cx50_c45_ec_fan_motor_1_speed') | float(0)) | round(0) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        pump_sum: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {% set v = this.attributes.get('pump_sum', 0) | float(0) if same else 0 %}
+          {{ (v + states('sensor.cx50_c48_pump_speed_setting') | float(0)) | round(0) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        pump_min: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {% set v = this.attributes.get('pump_min', 999) | float(999) if same else 999 %}
+          {% set p = states('sensor.cx50_c48_pump_speed_setting') | float(999) %}
+          {{ ([v, p] | min) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        flow_sum: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {% set v = this.attributes.get('flow_sum', 0) | float(0) if same else 0 %}
+          {{ (v + states('sensor.cx50_pump_flow_lpm') | float(0)) | round(1) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        flow_min: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set same = state_attr(lg, 'start_time') == this.attributes.get('session_start') %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {% set v = this.attributes.get('flow_min', 999) | float(999) if same else 999 %}
+          {% set p = states('sensor.cx50_pump_flow_lpm') | float(999) %}
+          {{ ([v, p] | min) if (open and trigger.id == 'sample' and hz > 0) else v }}
+        defrost_at: >
+          {% set lg = 'sensor.heat_pump_session_log' %}
+          {% set open = state_attr(lg, 'open') in [true, 'True', 'true'] %}
+          {% set st = state_attr(lg, 'start_time') %}
+          {% set same = st == this.attributes.get('session_start') %}
+          {% set v = (this.attributes.get('defrost_at') or []) if same else [] %}
+          {% if open and trigger.id == 'defrost' and st %}{{ v + [((now() - as_datetime(st)).total_seconds() / 60) | round(1)] }}
+          {% else %}{{ v }}{% endif %}
+
+# ----------------------------------------------------------------------------
+# Off-period stats: reset when the heat pump stops, then accumulate once a
+# minute while it stays off. The session log snapshots these at the next start.
+#   state      minutes off
+#   min_sup    lowest buffer supply-to-load temp while off (°F)
+#   below_min  minutes supply-to-load was below input_number.supply_temp_min_limit
+#   zone_min   zone-minutes of heating demand while off (sum of zones calling)
+# ----------------------------------------------------------------------------
+- trigger:
+    - platform: state
+      entity_id: binary_sensor.heat_pump_running
+      from: "on"
+      to: "off"
+      id: reset
+    - platform: time_pattern
+      minutes: "/1"
+      id: tick
+  sensor:
+    - name: "Heat Pump Off Period Stats"
+      unique_id: heat_pump_off_period_stats
+      unit_of_measurement: "min"
+      icon: mdi:timer-pause-outline
+      state: >
+        {% if trigger.id == 'reset' %}0
+        {% elif is_state('binary_sensor.heat_pump_running', 'off') %}{{ this.state | int(0) + 1 }}
+        {% else %}{{ this.state | int(0) }}{% endif %}
+      attributes:
+        min_sup: >
+          {% set t = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}
+          {% set prev = this.attributes.get('min_sup') %}
+          {% if trigger.id == 'reset' %}{{ t | round(1) if t is not none else none }}
+          {% elif is_state('binary_sensor.heat_pump_running', 'off') and t is not none %}{{ ([prev, t] | min) | round(1) if prev is not none else t | round(1) }}
+          {% else %}{{ prev }}{% endif %}
+        below_min: >
+          {% set t = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}
+          {% set lim = states('input_number.supply_temp_min_limit') | float(78) %}
+          {% set prev = this.attributes.get('below_min', 0) | int(0) %}
+          {% if trigger.id == 'reset' %}0
+          {% elif is_state('binary_sensor.heat_pump_running', 'off') and t is not none and t < lim %}{{ prev + 1 }}
+          {% else %}{{ prev }}{% endif %}
+        zone_min: >
+          {% set prev = this.attributes.get('zone_min', 0) | int(0) %}
+          {% if trigger.id == 'reset' %}0
+          {% elif is_state('binary_sensor.heat_pump_running', 'off') %}{{ prev + (states.sensor | selectattr('entity_id', 'search', '_demands$') | selectattr('state', 'search', 'Heating: on') | list | count) }}
+          {% else %}{{ prev }}{% endif %}

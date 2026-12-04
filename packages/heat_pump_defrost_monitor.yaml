@@ -1,0 +1,180 @@
+# ==============================================================================
+# HEAT PUMP DEFROST MONITOR  (2026-11-21)
+# ------------------------------------------------------------------------------
+# Supports the "Defrost Monitor" dashboard (dashboards/heat_pump_defrost.yaml).
+#
+# * Live frost signals: coil-to-air gap (C02 - C00) and heat output per Hz.
+# * CX50 defrost P-parameters, read from the existing raw register scan
+#   (sensor.cx50_reg_scan_000_N = holding register N, _100_N = 100+N). The
+#   register-number = P-number mapping is ASSUMED (P27 at register 27 matches);
+#   each value is shown beside its manual default so a bad mapping stands out.
+# * Daily totals and a 30-day per-day summary of defrosts by type.
+#
+# Read-only: nothing here writes to the heat pump.
+# ==============================================================================
+
+template:
+  - binary_sensor:
+      # Register-based defrost indicator. The CX65 IOM lists C16 as "Defrost 1: On";
+      # the CX50 IOM lists C16 as "P05 status". This shows which is true on this unit.
+      - name: "CX50 C16 Defrost Flag"
+        unique_id: cx50_c16_defrost_flag
+        icon: mdi:snowflake-alert
+        state: "{{ states('sensor.cx50_c16') | int(0) == 1 }}"
+        availability: "{{ has_value('sensor.cx50_c16') }}"
+  - sensor:
+      - name: "Heat Pump Coil-Air Gap"
+        unique_id: heat_pump_coil_air_gap
+        unit_of_measurement: "°C"
+        state_class: measurement
+        icon: mdi:thermometer-minus
+        state: "{{ (states('sensor.cx50_c02_c') | float - states('sensor.cx50_c00_c') | float) | round(1) }}"
+        availability: "{{ has_value('sensor.cx50_c02_c') and has_value('sensor.cx50_c00_c') }}"
+
+      - name: "Heat Pump Heat per Hz"
+        unique_id: heat_pump_heat_per_hz
+        unit_of_measurement: "W/Hz"
+        state_class: measurement
+        icon: mdi:sine-wave
+        state: >
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {% set w = states('sensor.heat_pump_thermal_power_output') | float(0) %}
+          {{ (w / hz) | round(1) if hz >= 20 and w > 0 and is_state('binary_sensor.heat_pump_defrosting', 'off') else none }}
+        availability: "{{ has_value('sensor.cx50_compressor_frequency') }}"
+
+      # Individual sensors for the thresholds drawn on the charts
+      - name: "CX50 P35 Defrost Start Coil Temp"
+        unique_id: cx50_p35_defrost_start_coil_temp
+        unit_of_measurement: "°C"
+        state_class: measurement
+        icon: mdi:snowflake-thermometer
+        state: "{{ states('sensor.cx50_reg_scan_000_35') | float(none) }}"
+        availability: "{{ has_value('sensor.cx50_reg_scan_000_35') }}"
+      - name: "CX50 P39 Defrost Air-Coil Diff"
+        unique_id: cx50_p39_defrost_air_coil_diff
+        unit_of_measurement: "°C"
+        state_class: measurement
+        icon: mdi:thermometer-minus
+        state: "{{ states('sensor.cx50_reg_scan_000_39') | float(none) }}"
+        availability: "{{ has_value('sensor.cx50_reg_scan_000_39') }}"
+      - name: "CX50 P45 Allowed Defrost Coil Temp"
+        unique_id: cx50_p45_allowed_defrost_coil_temp
+        unit_of_measurement: "°C"
+        state_class: measurement
+        icon: mdi:snowflake-thermometer
+        state: "{{ states('sensor.cx50_reg_scan_000_45') | float(none) }}"
+        availability: "{{ has_value('sensor.cx50_reg_scan_000_45') }}"
+
+      # All defrost-related P-parameters with manual defaults.
+      # State = number of parameters that differ from the CX50 manual default.
+      - name: "CX50 Defrost Settings"
+        unique_id: cx50_defrost_settings
+        icon: mdi:tune-variant
+        state: >
+          {% set defs = {5:0, 19:20, 20:70, 21:70, 27:100, 34:0, 35:-1, 36:1, 37:50, 38:30, 39:8, 40:10, 45:-4, 57:0, 81:0, 82:22, 83:6, 102:350} %}
+          {% set ns = namespace(n=0) %}
+          {% for p, d in defs.items() %}
+            {% set e = ('sensor.cx50_reg_scan_000_' ~ p) if p < 100 else ('sensor.cx50_reg_scan_100' ~ ('_' ~ (p - 100) if p > 100 else '')) %}
+            {% if has_value(e) and states(e) | float != d %}{% set ns.n = ns.n + 1 %}{% endif %}
+          {% endfor %}
+          {{ ns.n }}
+        attributes:
+          params: >
+            {% set info = [
+              [5, 'Defrost method selection', 0, ''],
+              [34, 'Defrost method', 0, ''],
+              [35, 'Defrost start coil temp', -1, '°C'],
+              [36, 'Defrost interval multiplier (0 = no defrost)', 1, '×'],
+              [37, 'First defrost interval after power-on', 50, 'min'],
+              [38, 'Defrost exit coil temp', 30, '°C'],
+              [39, 'Start defrost air-coil difference', 8, '°C'],
+              [45, 'Allowed defrost coil temp', -4, '°C'],
+              [102, 'EEV opening during defrost', 350, 'steps'],
+              [19, 'V18/E2 on in defrost below water temp (CX65)', 20, '°C'],
+              [57, 'V18/E2 allowed below outdoor temp', 0, '°C'],
+              [40, 'V18/E2 start delay', 10, 'min'],
+              [27, 'Compressor max speed', 100, '%'],
+              [81, 'Night mode on (1)', 0, ''],
+              [82, 'Night mode start hour', 22, 'h'],
+              [83, 'Night mode end hour', 6, 'h'],
+              [20, 'Night mode compressor max (CX65)', 70, '%'],
+              [21, 'Night mode fan max (CX65)', 70, '%']
+            ] %}
+            {% set ns = namespace(o=[]) %}
+            {% for x in info %}
+              {% set p = x[0] %}
+              {% set e = ('sensor.cx50_reg_scan_000_' ~ p) if p < 100 else ('sensor.cx50_reg_scan_100' ~ ('_' ~ (p - 100) if p > 100 else '')) %}
+              {% set ns.o = ns.o + [{'p': 'P' ~ ('%02d' % p), 'name': x[1], 'value': states(e) | float(none) if has_value(e) else none, 'default': x[2], 'unit': x[3]}] %}
+            {% endfor %}
+            {{ ns.o }}
+
+  # Per-day summary of the defrost log, written just before midnight (and on
+  # demand via event "heat_pump_defrost_summary_update", optional data: {date: YYYY-MM-DD}).
+  # Keeps 30 days. 2026-11-22: use r.get() - missing keys raised errors on the first run.
+  - triggers:
+      - trigger: time
+        at: "23:59:30"
+        id: midnight
+      - trigger: event
+        event_type: heat_pump_defrost_summary_update
+        id: manual
+    sensor:
+      - name: "Heat Pump Defrost Daily Summary"
+        unique_id: heat_pump_defrost_daily_summary
+        icon: mdi:calendar-text
+        state: "{{ ((this.attributes.get('days') or []) | count) }}"
+        attributes:
+          days: >
+            {% set today = (trigger.event.data.get('date') if trigger.id == 'manual' and trigger.event.data.get('date') else now().date() | string) %}
+            {% set rows = (state_attr('sensor.heat_pump_defrost_log', 'rows') or []) | selectattr('start', 'defined') | list %}
+            {% set ns = namespace(n=0, a=0, i=0, kwh=0, mins=0, gap=0, gn=0, tmin=none, c16=0) %}
+            {% for r in rows if (r.start | string)[:10] == today %}
+              {% set ns.n = ns.n + 1 %}
+              {% if r.get('type') == 'after_start' %}{% set ns.a = ns.a + 1 %}{% elif r.get('type') == 'in_run' %}{% set ns.i = ns.i + 1 %}{% endif %}
+              {% set ns.kwh = ns.kwh + (r.get('heat_drawn_kwh') | float(0)) %}
+              {% set ns.mins = ns.mins + (r.get('interruption_min', r.get('duration_min')) | float(0)) %}
+              {% if r.get('gap_rise_c') is not none %}{% set ns.gap = ns.gap + r.get('gap_rise_c') | float(0) %}{% set ns.gn = ns.gn + 1 %}{% endif %}
+              {% if r.get('c16_flag_seen') %}{% set ns.c16 = ns.c16 + 1 %}{% endif %}
+              {% if r.get('outdoor_f') is not none %}{% set ns.tmin = [ns.tmin, r.get('outdoor_f') | float(0)] | reject('none') | min %}{% endif %}
+            {% endfor %}
+            {% set entry = {'date': today, 'defrosts': ns.n, 'after_start': ns.a, 'in_run': ns.i,
+                            'heat_kwh': ns.kwh | round(2), 'interruption_min': ns.mins | round(0),
+                            'avg_gap_rise_c': (ns.gap / ns.gn) | round(1) if ns.gn else none,
+                            'min_outdoor_f': ns.tmin, 'c16_flagged': ns.c16,
+                            'c16_flags_today': states('sensor.cx50_c16_defrost_flags_today') | int(0) if today == now().date() | string else none} %}
+            {% set old = (this.attributes.get('days') or []) | rejectattr('date', 'eq', today) | list %}
+            {{ (([entry] + old) | sort(attribute='date', reverse=true) | list)[:30] }}
+
+sensor:
+  - platform: history_stats
+    name: "Heat Pump Defrosts Today"
+    unique_id: heat_pump_defrosts_today
+    entity_id: binary_sensor.heat_pump_defrosting
+    state: "on"
+    type: count
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: "Heat Pump Defrost Time Today"
+    unique_id: heat_pump_defrost_time_today
+    entity_id: binary_sensor.heat_pump_defrosting
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+  - platform: history_stats
+    name: "CX50 C16 Defrost Flags Today"
+    unique_id: cx50_c16_defrost_flags_today
+    entity_id: binary_sensor.cx50_c16_defrost_flag
+    state: "on"
+    type: count
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+utility_meter:
+  heat_pump_defrost_heat_today:
+    name: "Heat Pump Defrost Heat Today"
+    unique_id: heat_pump_defrost_heat_today
+    source: sensor.heat_pump_defrost_heat_draw_energy
+    cycle: daily

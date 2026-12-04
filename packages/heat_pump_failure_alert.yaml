@@ -1,0 +1,263 @@
+# ==============================================================================
+# HEAT PUMP FAILURE / FALLING-BEHIND ALERTS  (added 2026-11-26)
+# ------------------------------------------------------------------------------
+# Dashboard: Heat Pump > P-Parameters ("Heat pump alerts" panel). Every
+# threshold and delay below is an input_number on that panel.
+#
+# Four checks, each with its own enable switch:
+#   A  Not restarting   compressor at 0 Hz, not defrosting, and the CX50 inlet
+#                       more than (P12 + margin) below the heating target. The
+#                       CX50 should restart at target - P12, so this means it
+#                       is not restarting when it should.
+#   B  No heat output   compressor running, not defrosting, but outlet - inlet
+#                       under the minimum delta T.
+#   C  No data          CX50 Modbus readings unavailable.
+#   D  Falling behind   zones calling and the water to the zones (buffer supply
+#                       to load) more than X °F below the heating target, even
+#                       with the compressor running. Expected to fire now and
+#                       then in new cold weather until tuned.
+# A, B and D only apply while the CX50 is on and in a heating mode.
+#
+# Defaults were checked against 2026-11-19..26 history:
+#   A margin 3 °C / 15 min   longest normal episode 14 min
+#   B 1.0 °C / 10 min        longest normal episode 1 min
+#   D 10 °F / 30 min         longest normal episode 28 min (DHW cycle)
+# Normal off-cycles (water to zones 5-6 °F under target for 20-40 min while the
+# CX50 waits out P12) are why D needs the compressor-independent wide margin
+# and A uses the CX50 inlet against P12 instead.
+#
+# Each alert notifies the phone when it starts and when it clears, and logs both.
+# ==============================================================================
+
+input_boolean:
+  hp_alert_not_restarting_enabled:
+    name: "Alert A: not restarting"
+    icon: mdi:alert-octagon
+  hp_alert_no_heat_enabled:
+    name: "Alert B: running, no heat output"
+    icon: mdi:alert-octagon
+  hp_alert_no_data_enabled:
+    name: "Alert C: no data from CX50"
+    icon: mdi:lan-disconnect
+  hp_alert_falling_behind_enabled:
+    name: "Alert D: falling behind"
+    icon: mdi:trending-down
+  hp_alert_defaults_set:
+    name: "Heat pump alert defaults applied"
+    icon: mdi:check
+
+input_number:
+  hp_alert_a_margin_c:
+    name: "A: inlet below restart point by more than"
+    min: 0.5
+    max: 8
+    step: 0.5
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:thermometer-minus
+  hp_alert_a_minutes:
+    name: "A: for at least"
+    min: 5
+    max: 60
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-outline
+  hp_alert_b_min_dt_c:
+    name: "B: outlet - inlet below"
+    min: 0.2
+    max: 4
+    step: 0.1
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:thermometer-minus
+  hp_alert_b_minutes:
+    name: "B: for at least"
+    min: 5
+    max: 60
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-outline
+  hp_alert_c_minutes:
+    name: "C: readings unavailable for"
+    min: 3
+    max: 60
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-outline
+  hp_alert_d_deficit_f:
+    name: "D: water to zones below target by more than"
+    min: 3
+    max: 25
+    step: 1
+    unit_of_measurement: "°F"
+    mode: box
+    icon: mdi:thermometer-minus
+  hp_alert_d_minutes:
+    name: "D: for at least"
+    min: 10
+    max: 180
+    step: 5
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-outline
+
+template:
+  - binary_sensor:
+      - name: "Heat pump alert A not restarting"
+        unique_id: hp_alert_a_not_restarting
+        device_class: problem
+        icon: mdi:alert-octagon
+        state: >
+          {% set tgt = states('sensor.cx50_heating_target_temp_c') | float(none) %}
+          {% set inl = states('sensor.cx50_inlet_water_temp_c') | float(none) %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(none) %}
+          {% set p12 = states('sensor.cx50_reg_scan_000_12') | float(2) %}
+          {% set m = states('input_number.hp_alert_a_margin_c') | float(3) %}
+          {{ is_state('input_boolean.hp_alert_not_restarting_enabled', 'on')
+             and states('sensor.cx50_on_off') | int(0) == 1
+             and 'heat' in states('sensor.heat_pump_operating_mode') | lower
+             and is_state('binary_sensor.heat_pump_defrosting', 'off')
+             and tgt is not none and inl is not none and hz is not none
+             and hz == 0 and (tgt - inl) > (p12 + m) }}
+        delay_on: "{{ ({'minutes': states('input_number.hp_alert_a_minutes') | int(15)}) }}"
+        attributes:
+          detail: >
+            {% set tgt = states('sensor.cx50_heating_target_temp_c') | float(0) %}
+            Inlet {{ states('sensor.cx50_inlet_water_temp_c') }} °C, target {{ tgt }} °C,
+            restart point {{ tgt - states('sensor.cx50_reg_scan_000_12') | float(2) }} °C, compressor {{ states('sensor.cx50_compressor_frequency') }} Hz
+
+      - name: "Heat pump alert B no heat output"
+        unique_id: hp_alert_b_no_heat
+        device_class: problem
+        icon: mdi:alert-octagon
+        state: >
+          {% set inl = states('sensor.cx50_inlet_water_temp_c') | float(none) %}
+          {% set out = states('sensor.cx50_outlet_water_temp_c') | float(none) %}
+          {% set hz = states('sensor.cx50_compressor_frequency') | float(0) %}
+          {{ is_state('input_boolean.hp_alert_no_heat_enabled', 'on')
+             and states('sensor.cx50_on_off') | int(0) == 1
+             and 'heat' in states('sensor.heat_pump_operating_mode') | lower
+             and is_state('binary_sensor.heat_pump_defrosting', 'off')
+             and hz > 0 and inl is not none and out is not none
+             and (out - inl) < states('input_number.hp_alert_b_min_dt_c') | float(1) }}
+        delay_on: "{{ ({'minutes': states('input_number.hp_alert_b_minutes') | int(10)}) }}"
+        attributes:
+          detail: >
+            Outlet {{ states('sensor.cx50_outlet_water_temp_c') }} °C, inlet {{ states('sensor.cx50_inlet_water_temp_c') }} °C,
+            compressor {{ states('sensor.cx50_compressor_frequency') }} Hz
+
+      - name: "Heat pump alert C no data"
+        unique_id: hp_alert_c_no_data
+        device_class: problem
+        icon: mdi:lan-disconnect
+        state: >
+          {{ is_state('input_boolean.hp_alert_no_data_enabled', 'on')
+             and not (has_value('sensor.cx50_inlet_water_temp_c') and has_value('sensor.cx50_compressor_frequency')) }}
+        delay_on: "{{ ({'minutes': states('input_number.hp_alert_c_minutes') | int(10)}) }}"
+        attributes:
+          detail: "CX50 inlet temperature / compressor frequency unavailable over Modbus"
+
+      - name: "Heat pump alert D falling behind"
+        unique_id: hp_alert_d_falling_behind
+        device_class: problem
+        icon: mdi:trending-down
+        state: >
+          {% set tgt = states('sensor.cx50_heating_target_temp_c') | float(none) %}
+          {% set sup = states('sensor.hvac_temp_buffer_supply_to_load') | float(none) %}
+          {{ is_state('input_boolean.hp_alert_falling_behind_enabled', 'on')
+             and states('sensor.cx50_on_off') | int(0) == 1
+             and 'heat' in states('sensor.heat_pump_operating_mode') | lower
+             and is_state('binary_sensor.heat_pump_defrosting', 'off')
+             and states('sensor.radiant_zones_calling') | float(0) > 0
+             and tgt is not none and sup is not none
+             and (tgt * 1.8 + 32 - sup) > states('input_number.hp_alert_d_deficit_f') | float(10) }}
+        delay_on: "{{ ({'minutes': states('input_number.hp_alert_d_minutes') | int(30)}) }}"
+        attributes:
+          detail: >
+            {% set tgt = states('sensor.cx50_heating_target_temp_c') | float(0) %}
+            Water to zones {{ states('sensor.hvac_temp_buffer_supply_to_load') }} °F vs target {{ (tgt * 1.8 + 32) | round(1) }} °F,
+            {{ states('sensor.radiant_zones_calling') }} zones calling, compressor {{ states('sensor.cx50_compressor_frequency') }} Hz,
+            outdoor {{ states('sensor.cx50_c02_c') }} °C
+
+automation:
+  - id: hp_failure_alert_defaults
+    alias: "Heat pump alerts: set default thresholds once"
+    description: "Fills in default thresholds the first time (sliders keep later changes). (added 2026-11-26)"
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: automation_reloaded
+    conditions:
+      - condition: template
+        value_template: "{{ states('input_boolean.hp_alert_defaults_set') != 'on' }}"
+    actions:
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_a_margin_c }
+        data: { value: 3 }
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_a_minutes }
+        data: { value: 15 }
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_b_min_dt_c }
+        data: { value: 1.0 }
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_b_minutes }
+        data: { value: 10 }
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_c_minutes }
+        data: { value: 10 }
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_d_deficit_f }
+        data: { value: 10 }
+      - action: input_number.set_value
+        target: { entity_id: input_number.hp_alert_d_minutes }
+        data: { value: 30 }
+      - action: input_boolean.turn_on
+        target:
+          entity_id:
+            - input_boolean.hp_alert_not_restarting_enabled
+            - input_boolean.hp_alert_no_heat_enabled
+            - input_boolean.hp_alert_no_data_enabled
+            - input_boolean.hp_alert_falling_behind_enabled
+            - input_boolean.hp_alert_defaults_set
+
+  - id: hp_failure_alert_notify
+    alias: "Heat pump alerts: notify"
+    description: "Phone + logbook when a heat pump alert starts or clears. (added 2026-11-26)"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.heat_pump_alert_a_not_restarting
+          - binary_sensor.heat_pump_alert_b_no_heat_output
+          - binary_sensor.heat_pump_alert_c_no_data
+          - binary_sensor.heat_pump_alert_d_falling_behind
+        from: ["off", "on"]
+        to: ["on", "off"]
+    variables:
+      label: >-
+        {{ {'binary_sensor.heat_pump_alert_a_not_restarting': 'Heat pump not restarting',
+            'binary_sensor.heat_pump_alert_b_no_heat_output': 'Heat pump running but making no heat',
+            'binary_sensor.heat_pump_alert_c_no_data': 'No data from the heat pump',
+            'binary_sensor.heat_pump_alert_d_falling_behind': 'Heat pump falling behind'}[trigger.entity_id] }}
+      started: "{{ trigger.to_state.state == 'on' }}"
+      detail: "{{ state_attr(trigger.entity_id, 'detail') | default('', true) | trim }}"
+    actions:
+      - action: logbook.log
+        data:
+          name: "Heat pump alert"
+          message: "{{ label }}: {{ 'STARTED' if started else 'cleared' }}. {{ detail }}"
+          entity_id: "{{ trigger.entity_id }}"
+      - action: notify.mobile_app_pixel_10_pro_xl
+        data:
+          title: "{{ label if started else label ~ ': cleared' }}"
+          message: "{{ detail if started else 'Back to normal. ' ~ detail }}"
+          data:
+            tag: "{{ trigger.entity_id }}"
+            clickAction: /heat-pump/p-parameters
+            priority: "{{ 'high' if started else 'normal' }}"
+            ttl: 0

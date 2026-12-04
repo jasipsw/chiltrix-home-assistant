@@ -1,0 +1,167 @@
+- binary_sensor:
+  # CX50 Heat Pump Optimization Sensors
+  # Purpose: Track heat pump cycles, startup penalties, and steady-state efficiency
+  # Goal: Improve COP from 2.0-2.5 to manufacturer's 4.55 rating
+
+  # ------------------------------------------------------------------------
+  # ------------------------------------------------------------------------
+  # Heat Pump Running Detection
+  # On whenever the CX50 compressor is running (frequency > 0 Hz).
+  # Flow is not checked: the system pump circulates continuously (~3.4 L/min
+  # with the compressor off), so flow presence never distinguished on/off.
+  # Coast-down heat after the compressor stops and mid-run defrost dips are
+  # still captured because the session log waits 3 minutes off before closing.
+  # ------------------------------------------------------------------------
+  - name: "Heat Pump Running"
+    unique_id: heat_pump_running
+    state: >-
+      {{ 'on' if states('sensor.cx50_compressor_frequency') | float(0) > 0 else 'off' }}
+    device_class: running # Valid for binary_sensor
+    icon: mdi:heat-pump
+    availability: >-
+      {{ states('sensor.cx50_compressor_frequency') not in ['unknown', 'unavailable'] }}
+
+  # ------------------------------------------------------------------------
+  # Heat Pump Startup Phase Detection
+  # ------------------------------------------------------------------------
+  - name: "Heat Pump In Startup Phase"
+    unique_id: heat_pump_in_startup_phase
+    state: >-
+      {% set cycle_time = states('sensor.heat_pump_current_cycle_duration') | float(0) %}
+      {{ (cycle_time > 0 and cycle_time < 180) | lower }}
+    icon: mdi:rocket-launch
+
+  # ------------------------------------------------------------------------
+  # Heat Pump Steady State Detection
+  # ------------------------------------------------------------------------
+  - name: "Heat Pump Steady State"
+    unique_id: heat_pump_steady_state
+    state: >-
+      {% set cycle_time = states('sensor.heat_pump_current_cycle_duration') | float(0) %}
+      {% set remaining_time = states('sensor.heat_pump_current_cycle_remaining') | float(0) %}
+      {{ (cycle_time > 180 and remaining_time > 10) | lower }} # Arbitrary 10s buffer before cycle end
+    icon: mdi:check-circle-outline
+
+  # ------------------------------------------------------------------------
+  # Short Cycle Detection
+  # MOVED from the broken, separate block into this main block
+  # ------------------------------------------------------------------------
+  - name: "Heat Pump Last Cycle Was Short"
+    unique_id: heat_pump_last_cycle_was_short
+    state: >-
+      {% set last_cycle = states('sensor.heat_pump_last_cycle_duration') | float(0) %}
+      {{ (last_cycle > 0 and last_cycle < 300) | lower }}
+    icon: mdi:alert-circle
+
+
+# ------------------------------------------------------------------------
+# Calculated Sensors
+# This block is correct and remains as-is
+# ------------------------------------------------------------------------
+- sensor:
+      
+
+
+
+
+
+
+
+
+
+  # In sensors/cx_optimization_sensors.yaml
+
+  # ------------------------------------------------------------------------
+  # 1. GENERAL Heating Electrical Power (Includes DHW)
+  # This is the source for your main "HP Heating Electrical Energy" accumulator
+  # ------------------------------------------------------------------------
+  - name: "HP Heating Electrical Power (kW)"
+    unique_id: hp_heating_electrical_power_kw
+    unit_of_measurement: "kW"
+    device_class: power
+    state_class: measurement
+    icon: mdi:lightning-bolt
+    state: >-
+      {# FIX: Check for both 'Heat' AND 'HEAT + DHW' #}
+      {% if states('sensor.heat_pump_operating_mode') in ['Heat', 'HEAT + DHW'] %}
+        {% set watts = states('sensor.heat_pump_electrical_power_input') | float(0) %}
+        {{ (watts / 1000) | round(3) }}
+      {% else %}
+        {{ 0.0 }}
+      {% endif %}
+
+  # ------------------------------------------------------------------------
+  # 2. GENERAL Heating Thermal Power (Includes DHW)
+  # This is the source for your main "HP Heating Thermal Energy" accumulator
+  # ------------------------------------------------------------------------
+  - name: "HP Heating Thermal Power (kW)"
+    unique_id: hp_heating_thermal_power_kw
+    unit_of_measurement: "kW"
+    device_class: power
+    state_class: measurement
+    icon: mdi:fire
+    state: >-
+      {# FIX: Check for both 'Heat' AND 'HEAT + DHW' #}
+      {% if states('sensor.heat_pump_operating_mode') in ['Heat', 'HEAT + DHW'] %}
+        {% set watts = states('sensor.heat_pump_thermal_power_output') | float(0) %}
+        {{ (watts / 1000) | round(3) }}
+      {% else %}
+        {{ 0.0 }}
+      {% endif %}
+
+  - name: "Model Heat Loss Per Degree F"
+    unique_id: model_heat_loss_per_degree
+    unit_of_measurement: "W"
+    # device_class: power
+    # state_class: measurement
+    icon: mdi:fire
+    state: >-
+      {% set btu_loss_per_hour = states('input_number.manual_j_heat_loss_per_hour_at_design_temperature') | float(45000) %}
+      {% set design_temp = states('input_number.home_heat_loss_design_temperature') | float(9) %}
+      {% set target_temp = states('input_number.model_heat_target_temperature') | float(70) %}
+      {% set watts = btu_loss_per_hour / 3412 | float %}
+      {% set range = target_temp - design_temp | float %}
+      {% set loss_per_degree = watts/range * 1000| float %}
+      {{ loss_per_degree | float }}
+
+  - name: "Model Heat Loss Per Hour"
+    unique_id: model_heat_loss_per_hour
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: measurement
+    icon: mdi:fire
+    state: >-
+      {% set btu_loss_per_hour = states('input_number.manual_j_heat_loss_per_hour_at_design_temperature') | float(45000) %}
+      {% set design_temp = states('input_number.home_heat_loss_design_temperature') | float(9) %}
+      {% set target_temp = states('input_number.model_heat_target_temperature') | float(70) %}
+      {% set watts = btu_loss_per_hour / 3412 | float %}
+      {% set range = target_temp - design_temp | float %}
+      {% set loss_per_degree = watts/range * 1000| float %}
+
+      {% set average_temp = states('sensor.last_hour_temperature_average') | float(47)  %}
+
+      {% set range = target_temp - average_temp | float %}
+      {% set watts = (loss_per_degree * range)/1000 | float %}
+      {{ watts | round(1) }}
+
+  - name: "Model Heat Loss Per Day"
+    unique_id: model_heat_loss_per_day
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: measurement
+    icon: mdi:fire
+    state: >-
+      {% set btu_loss_per_hour = states('input_number.manual_j_heat_loss_per_hour_at_design_temperature') | float(45000) %}
+      {% set design_temp = states('input_number.home_heat_loss_design_temperature') | float(9) %}
+      {% set target_temp = states('input_number.model_heat_target_temperature') | float(70) %}
+      {% set watts = btu_loss_per_hour / 3412 | float %}
+      {% set range = target_temp - design_temp | float %}
+      {% set loss_per_degree = watts/range * 1000| float %}
+
+      {% set average_temp = states('sensor.last_day_temperature_average') | float(47)  %}
+
+      {% set range = target_temp - average_temp | float %}
+      {% set watts_per_hour = (loss_per_degree * range)/1000 | float %}
+      {% set watts_per_day = (watts_per_hour * 24) | float %}
+      {{ watts_per_day | round(1) }}
+
