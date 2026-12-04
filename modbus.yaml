@@ -25,6 +25,7 @@
 
 - name: cx50
   type: tcp
+# This need to be the IP address of the MODBUS / TCP device for your isntallation
   host: 192.168.1.100
   port: 502
   delay: 2
